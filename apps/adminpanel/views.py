@@ -573,6 +573,7 @@ def user_status(request):
 # --------------------------------------------------------------------------
 @admin_login_required
 def payment_list(request):
+    from services import pay as pay_service
     from services import plugins as plugin_service
 
     payments = list(Payment.objects.order_by("sort", "id"))
@@ -580,6 +581,14 @@ def payment_list(request):
         # 关联到插件市场的配置页（支付方式由支付插件安装后生成）
         item = next((p for p in plugin_service.BUILTIN_PLUGINS if p.get("payment") == payment.payment), None)
         payment.plugins_code = item["plugins"] if item else ""
+        # 渠道可用性标记（配置完整 / 调试回退 / 不可用）
+        status = pay_service.channel_status(payment.payment)
+        if not status["available"]:
+            payment.channel_state = "不可用（配置不完整）"
+        elif status["configured"]:
+            payment.channel_state = "已配置"
+        else:
+            payment.channel_state = "模拟回退（调试）"
     return render(request, "admin/payment_list.html", {"payments": payments})
 
 

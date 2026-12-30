@@ -193,6 +193,21 @@ def main() -> int:
           qr_resp.status_code == 200 and qr_resp.get("Content-Type", "").startswith("image/"),
           f"{qr_resp.status_code} {qr_resp.get('Content-Type')}")
     check("支付二维码内容非空", len(qr_resp.content) > 100, f"{len(qr_resp.content)} bytes")
+
+    import sys as _sys
+
+    saved_qrcode = _sys.modules.get("qrcode")
+    _sys.modules["qrcode"] = None
+    try:
+        no_pil = client.get(f"/pay/qrcode/{qr_log.log_no}/")
+    finally:
+        if saved_qrcode is not None:
+            _sys.modules["qrcode"] = saved_qrcode
+        else:
+            _sys.modules.pop("qrcode", None)
+    check("缺少二维码组件时返回友好提示（非 500）",
+          no_pil.status_code == 503 and "二维码" in no_pil.content.decode(),
+          f"status={no_pil.status_code}")
     qr_log.delete()
 
     resp = client.post(f"/pay/notify/{payment.payment}/", {
@@ -245,6 +260,9 @@ def main() -> int:
     order_sec.refresh_from_db()
     check("下单用户回调支付成功", resp.json()["code"] == 0 and order_sec.pay_status == 1,
           f"pay_status={order_sec.pay_status}")
+    resp = client.get(f"/pay/gateway/{sec_log_no}/")
+    check("已支付支付单不可重复进入收银台",
+          resp.status_code == 403 and "已支付" in resp.content.decode(), f"status={resp.status_code}")
     resp = client.post(f"/pay/notify/{payment.payment}/", {"log_no": sec_log_no},
                        HTTP_X_REQUESTED_WITH="XMLHttpRequest")
     order_sec.refresh_from_db()
@@ -256,6 +274,13 @@ def main() -> int:
     resp = client.post(f"/pay/notify/{payment.payment}/", {"log_no": sec_log_no},
                        HTTP_X_REQUESTED_WITH="XMLHttpRequest")
     check("已关闭支付单拒绝回调", resp.json()["code"] != 0, resp.content.decode()[:60])
+    resp = client.get(f"/pay/gateway/{sec_log_no}/")
+    check("已关闭支付单不可再打开收银台",
+          resp.status_code == 403 and "已关闭" in resp.content.decode(), f"status={resp.status_code}")
+    check("已关闭支付单不可打开扫码页",
+          client.get(f"/pay/wechat/{sec_log_no}/").status_code == 403)
+    check("已关闭支付单不可生成二维码",
+          client.get(f"/pay/qrcode/{sec_log_no}/").status_code == 403)
 
     print("\n== 6.2 线下支付与关闭订单 ==")
     from services import pay as pay_service
@@ -318,6 +343,9 @@ def main() -> int:
     check("订单管理可访问", admin.get("/admin/order/").status_code == 200)
     check("用户管理可访问", admin.get("/admin/user/").status_code == 200)
     check("支付方式可访问", admin.get("/admin/payment/").status_code == 200)
+    pay_html = admin.get("/admin/payment/").content.decode()
+    check("后台支付方式页展示渠道可用性",
+          "不可用（配置不完整）" in pay_html and "已配置" in pay_html)
     check("站点设置可访问", admin.get("/admin/setting/").status_code == 200)
 
     print("\n== 7.1 插件市场 / 支付插件机制 ==")
@@ -512,6 +540,9 @@ def main() -> int:
     from services.common import now_ts as _now_ts
 
     if single_goods:
+        # 清理历史遗留的待付款订单，避免其库存回滚污染本段库存断言
+        for stale in Order.objects.filter(status=1, pay_status=0, is_under_line=0)[:100]:
+            order_service._auto_close_one(stale, 30)
         timeout_base = GoodsSpecBase.objects.filter(goods_id=single_goods.id).first()
         timeout_snapshot = timeout_base.inventory
         GoodsSpecBase.objects.filter(id=timeout_base.id).update(inventory=5)
@@ -538,6 +569,10 @@ def main() -> int:
         check("待确认订单不被自动关闭",
               pending_order.status == 0 and timeout_id not in ret["data"]["order_ids"],
               f"status={pending_order.status}")
+        buffer = StringIO()
+        call_command("order_auto_close", minutes=30, dry_run=True, stdout=buffer)
+        check("dry-run 不统计待确认订单", pending_order.order_no not in buffer.getvalue(),
+              buffer.getvalue().strip()[:60])
         Order.objects.filter(id=timeout_id).update(status=1)
 
         # 支付日志应随订单一起关闭
@@ -561,6 +596,10 @@ def main() -> int:
 
         buffer = StringIO()
         Order.objects.filter(id=timeout_id).update(status=1, add_time=_now_ts() - 3600)
+        call_command("order_auto_close", minutes=30, dry_run=True, stdout=buffer)
+        check("dry-run 统计待付款超时订单", timeout_order.order_no in buffer.getvalue(),
+              buffer.getvalue().strip()[:60])
+        buffer = StringIO()
         call_command("order_auto_close", minutes=30, stdout=buffer)
         check("管理命令可执行自动关单", "超时未支付订单" in buffer.getvalue(), buffer.getvalue().strip()[:60])
 
@@ -698,6 +737,24 @@ def main() -> int:
         check("按历史支付渠道阻止真实渠道退款（插件已停用）",
               ret["code"] != 0 and "手动处理" in ret["msg"], ret["msg"])
         check("后台按历史渠道标记需人工退款", hist_real is True, f"real={hist_real}")
+
+        # O-10：无支付日志的已支付真实渠道订单也按真实渠道判定
+        order_nolog = create_unpaid_order(user, alipay, price="10.00", prefix="NOLOG")
+        order_nolog.status = 2
+        order_nolog.pay_status = 1
+        order_nolog.confirm_time = order_nolog.add_time
+        order_nolog.save(update_fields=["status", "pay_status", "confirm_time"])
+        as_nolog = OrderAftersale.objects.create(
+            order_no=order_nolog.order_no, order_id=order_nolog.id, user_id=user.id,
+            status=0, type=0, refundment=0, number=1, price="1.00",
+            reason="无支付日志测试", add_time=order_nolog.add_time, upd_time=order_nolog.add_time,
+        )
+        with mock_lib.patch.object(aftersale_service.pay_service, "channel_configured", return_value=False):
+            ret = aftersale_service.admin_operate(as_nolog.id, "agree", "管理员")
+            _ch, _nm, nolog_real = aftersale_service.refund_channel_state(order_nolog)
+        check("无支付日志的已支付真实渠道订单也阻止退款",
+              ret["code"] != 0 and "手动处理" in ret["msg"], ret["msg"])
+        check("无支付日志时后台仍标记人工退款", nolog_real is True, f"real={nolog_real}")
     else:
         check("真实渠道退款默认被阻止", False, "缺少 Alipay 支付方式")
 
@@ -1111,6 +1168,15 @@ def main() -> int:
     channels = pay_service.check_channels()
     check("启动自检输出未配置渠道告警", any("Alipay" in item for item in channels),
           "; ".join(channels)[:80])
+    hint_front = pay_service.channel_hint("Alipay")
+    check("前台渠道提示不回显缺失配置项",
+          "缺少" not in hint_front and "APPID" not in hint_front, hint_front)
+    hint_admin = pay_service.payment_admin_hint(alipay_payment)
+    check("后台渠道提示包含缺失配置项", "缺少" in hint_admin, hint_admin[:60])
+    from django.core.checks import run_checks
+
+    check_ids = [r.id for r in run_checks()]
+    check("支付渠道系统检查已注册", "shopxo.W001" in check_ids, ",".join(check_ids)[:60])
 
     print("\n== 11. 短信 / 邮件验证码 ==")
     from apps.core.models import EmailLog, SmsLog

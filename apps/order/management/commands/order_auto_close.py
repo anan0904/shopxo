@@ -36,7 +36,8 @@ class Command(BaseCommand):
 
             deadline = now_ts() - minutes * 60
             queryset = (
-                Order.objects.filter(status__in=(0, 1), pay_status=0, add_time__lte=deadline)
+                # 与实际执行保持一致：只统计「待付款」订单
+                Order.objects.filter(status=1, pay_status=0, add_time__lte=deadline)
                 .exclude(is_under_line=1)
                 .order_by("id")[:options["limit"]]
             )

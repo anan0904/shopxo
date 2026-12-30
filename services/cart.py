@@ -83,7 +83,7 @@ def cart_summary(user_id: int, ids=None) -> dict:
 
 
 def save(user_id: int, goods_id: int, stock: int = 1, spec=None) -> dict:
-    from services.common import safe_int,  fail, ok
+    from services.common import safe_int, fail, ok
 
     try:
         stock = int(stock)
@@ -142,7 +142,7 @@ def save(user_id: int, goods_id: int, stock: int = 1, spec=None) -> dict:
 
 
 def update_stock(user_id: int, cart_id: int, stock: int) -> dict:
-    from services.common import safe_int,  fail, ok
+    from services.common import safe_int, fail, ok
 
     row = Cart.objects.filter(id=safe_int(cart_id), user_id=user_id).first()
     if not row:
@@ -174,7 +174,7 @@ def update_stock(user_id: int, cart_id: int, stock: int) -> dict:
 
 
 def delete(user_id: int, ids) -> dict:
-    from services.common import safe_int,  fail, ok
+    from services.common import safe_int, fail, ok
 
     if isinstance(ids, str):
         ids = [i for i in ids.split(",") if i.strip().isdigit()]

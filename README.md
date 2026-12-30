@@ -35,7 +35,7 @@ python manage.py runserver 0.0.0.0:8000
 ```
 
 依赖说明：`Django` 为必需；`cryptography`（支付宝/微信签名与回调解密）、`qrcode` + `Pillow`（微信扫码支付二维码 PNG 输出）为可选依赖，
-未安装时真实渠道自动回退为模拟支付，演示链路不受影响（缺少 `Pillow` 时 `/pay/qrcode/<log_no>/` 会因 `No module named PIL` 报错，请按 `requirements.txt` 安装）。
+未安装时真实渠道在收银台**不可用（不会自动回退模拟支付）**，演示环境请直接使用内置「模拟支付」渠道；缺少 `Pillow` 时 `/pay/qrcode/<log_no>/` 会返回 503 提示（不再是 500），请按 `requirements.txt` 安装。
 
 ### 生产环境配置
 
@@ -65,7 +65,7 @@ python manage.py collectstatic --noinput
 | --- | --- |
 | 支付回调 | `/pay/notify/<channel>/` 与 `/api/pay/notify/<channel>/` 同一套校验：支付宝 RSA2 验签、微信平台证书验签（时间戳 5 分钟内、商户号/应用号匹配、AES-GCM 解密并校验金额）；模拟支付校验会话用户与支付单归属；重复回调幂等、已关闭支付单拒绝。**真实渠道未配置（含微信平台证书/公钥缺失）时一律拒收回调**，仅本站收银台带 `mock=1` 的模拟回调可用 |
 | 接口鉴权 | 业务写接口需登录会话 + CSRF Token（表单 `csrfmiddlewaretoken` 或请求头 `X-CSRFToken`）；仅支付回调、登录/注册/验证码发送保留 CSRF 豁免。纯 API 客户端（APP/小程序）通过 `GET /api/csrf/` 获取 Token，缺少 Token 返回 403 + `code=-101` |
-| 支付渠道 | 真实渠道（支付宝/微信）配置不完整时默认**收银台不可用并报错**，不静默回退模拟支付；仅显式调试开关 `common_pay_mock_fallback_allow=1` / `SHOPXO_PAY_MOCK_FALLBACK=1` 可回退，且启动时输出渠道告警日志 |
+| 支付渠道 | 真实渠道（支付宝/微信）配置不完整时默认**收银台不可用并报错**，不静默回退模拟支付；仅显式调试开关 `common_pay_mock_fallback_allow=1` / `SHOPXO_PAY_MOCK_FALLBACK=1` 可回退；`python manage.py check` 通过 system check `shopxo.W001` 输出渠道告警（前台提示不回显缺失配置项，仅后台展示） |
 | 支付页面 | `/pay/gateway`、`/pay/wechat`、`/pay/qrcode/<log_no>/` 均校验支付单归属，未登录或非本人支付单返回 403，匿名无法读取支付信息与 `code_url` 二维码 |
 | 登录限速 | 同一「帐号 + IP」连续失败 5 次锁定 10 分钟（前台、后台、验证码登录均生效）；`services/security.py`。客户端 IP 默认只取 `REMOTE_ADDR`，仅当 `REMOTE_ADDR` 命中 `SHOPXO_TRUSTED_PROXIES`（可信反向代理）时才读取 `X-Forwarded-For`，防止伪造 XFF 绕过限速 |
 | 短信调试 | console 调试模式仅 `DEBUG=1` 或显式开启（`SHOPXO_SMS_DEBUG=1` / 后台 `common_sms_console_allow=1`）时可用，生产默认拒绝；`sxo_sms_log` 中验证码一律脱敏（如 `1***6`） |
@@ -151,7 +151,7 @@ shopxo/
 | `config/shopxo.sql`（84 张表） | `apps/*/models.py` | 由 `tools/generate_models.py` 解析 DDL 生成，`db_table` 保留 `sxo_` 前缀 |
 | `app/service/*Service.php` 中的状态常量 | `services/order.py::STATUS_TEXT` | 订单 0~6、支付 0~3 与原系统一致 |
 | ThinkPHP 模板（Smarty 语法） | Django Template | 重新实现页面，复用原系统图片资源与视觉元素 |
-| 支付插件（plugins/payment/*） | `services/plugins.py` + `services/pay.py` | 插件注册表：`register_gateway()` 注册渠道，密钥缺失自动回退模拟支付 |
+| 支付插件（plugins/payment/*） | `services/plugins.py` + `services/pay.py` | 插件注册表：`register_gateway()` 注册渠道；密钥缺失时该渠道收银台不可用，仅显式调试开关可回退模拟支付 |
 | 支付宝/微信官方 SDK | `services/pay_alipay.py` / `services/pay_wechat.py` | RSA2 签名下单、回调验签；微信 APIv3 签名 + AES-256-GCM 解密，均用 `cryptography` 实现 |
 | `app/lang/*.php` + `sxo_i18n_value` | `services/i18n.py` + `{% t %}` / `{% tr %}` 模板标签 | 语言包 + 业务字段翻译，前台语言切换写入 session |
 | `app/design`（DIY / 布局 / 主题数据 / 自定义页） | `services/design.py` + `apps/design/views.py` | 组件化装修配置（JSON），后台可视化编辑 + iframe 预览 |
@@ -253,7 +253,7 @@ python manage.py order_auto_close --dry-run   # 只查看将被关闭的订单
 - **未配置密钥时默认不提供该渠道**：已选择支付宝/微信但配置不完整时，收银台不再展示该渠道，
   直接调用会返回「渠道未配置，暂不可用」且不生成支付日志（不会静默回退模拟支付）。
   仅显式开启调试开关（后台 `common_pay_mock_fallback_allow=1` 或 `SHOPXO_PAY_MOCK_FALLBACK=1`）时才回退模拟支付用于联调；
-  启动时 `CoreConfig.ready()` 会调用 `pay_service.check_channels()` 对配置不完整的已启用渠道输出告警日志。
+  启动时 `python manage.py check`（system check `shopxo.W001`，见 `apps/core/checks.py`）会对配置不完整的已启用渠道给出告警。
 - 回调地址：`/pay/notify/Alipay/`、`/pay/notify/WeChat/`（已 `csrf_exempt`，按渠道要求返回 `success` / `{"code":"SUCCESS"}`）。
 - `smoke_test.py` 会用本地生成的 RSA 密钥对 + AES-GCM 数据完整验证签名、验签、篡改拦截与订单推进，无需真实商户号。
 

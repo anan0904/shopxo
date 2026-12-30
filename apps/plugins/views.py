@@ -28,7 +28,7 @@ def plugin_list(request):
     from apps.order.models import Payment
 
     for payment in Payment.objects.all():
-        hints[payment.payment] = pay_service.payment_hint(payment)
+        hints[payment.payment] = pay_service.payment_admin_hint(payment)
     return render(request, "admin/plugin_list.html", {"groups": groups, "hints": hints})
 
 

@@ -7,10 +7,5 @@ class CoreConfig(AppConfig):
     verbose_name = "core"
 
     def ready(self):
-        """启动自检：真实支付渠道已启用但配置不完整时输出告警日志。"""
-        from services import pay as pay_service
-
-        try:
-            pay_service.check_channels()
-        except Exception:  # noqa: BLE001 数据库尚未就绪（首次 migrate）时跳过自检
-            pass
+        # 注册系统检查（支付渠道配置自检），不在 ready 阶段查库，避免 RuntimeWarning
+        from apps.core import checks  # noqa: F401

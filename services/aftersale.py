@@ -271,7 +271,8 @@ def _refund(aftersale: OrderAftersale, original_status: int, new_status: int, ms
     # 真实渠道（支付宝/微信）退款 API 尚未接入：默认阻止，避免把真实交易按模拟渠道记账；
     # 运营需先在渠道后台原路退款，再把退款方式改为「手动处理」确认。
     real_channel = _real_channel_paid(pay_log, channel) if pay_log else (
-        bool(channel) and pay_service.is_real_channel(channel) and pay_service.channel_configured(channel)
+        bool(channel) and pay_service.is_real_channel(channel)
+        and (order.pay_status in (1, 3) or pay_service.channel_configured(channel))
     )
     manual = int(aftersale.refundment or 0) == 2
     if real_channel and not manual:
@@ -369,7 +370,7 @@ def _pay_log_fallback(pay_log: PayLog | None) -> bool:
 
 
 def _real_channel_paid(pay_log: PayLog | None, channel: str) -> bool:
-    """按支付日志的历史渠道判定是否为真实渠道支付（受当前插件配置影响）。"""
+    """按支付日志的历史渠道判定是否为真实渠道支付（不受当前插件停用/配置变更影响）。"""
     if not channel or not pay_service.is_real_channel(channel):
         return False
     return not _pay_log_fallback(pay_log)
@@ -390,7 +391,10 @@ def refund_channel_state(order: Order | None) -> tuple[str, str, bool]:
         return "", "", False
     if pay_log:
         return channel, name, _real_channel_paid(pay_log, channel)
-    real = pay_service.is_real_channel(channel) and pay_service.channel_configured(channel)
+    # 无支付日志但订单已支付：真实渠道交易按已支付事实判定，避免改配置后误按 mock 记账
+    real = pay_service.is_real_channel(channel) and (
+        order.pay_status in (1, 3) or pay_service.channel_configured(channel)
+    )
     return channel, name, real
 
 

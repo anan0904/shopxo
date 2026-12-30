@@ -240,15 +240,16 @@ def mock_fallback_allowed() -> bool:
 
 
 def _resolve(code: str, base_url: str = "") -> dict:
-    """解析支付渠道：返回 {gateway, configured, available, hint}。
+    """解析支付渠道：返回 {gateway, configured, available, hint, missing}。
 
     available=False 表示真实渠道配置不完整且未开启调试开关：收银台不可用、下单会被拒绝。
+    hint 为前台/接口可展示的通用文案（不包含具体缺失配置项）；missing 仅供后台与日志使用。
     """
     load_channels()
     gateway_cls = _REGISTRY.get(str(code))
     if gateway_cls is None:
         return {"gateway": MockGateway(), "configured": True, "available": True,
-                "hint": "未知支付渠道，已使用模拟支付"}
+                "hint": "未知支付渠道，已使用模拟支付", "missing": []}
     # 支付方式标识（Alipay）与插件标识（alipay）不同，需要先映射
     plugin_code = plugin_service.plugin_code_for_payment(code) or str(code).lower()
     config = plugin_service.config(plugin_code)
@@ -256,25 +257,25 @@ def _resolve(code: str, base_url: str = "") -> dict:
         config["_base_url"] = base_url
     if not gateway_cls.is_configured(config):
         missing = plugin_service.missing_fields(plugin_code)
-        hint = f"{gateway_cls.name or code}渠道未配置"
-        if missing:
-            hint += f"（缺少：{'、'.join(missing)}）"
         if is_real_channel(code) and not mock_fallback_allowed():
-            logger.warning("支付渠道 %s 配置不完整，收银台已禁用：%s", code, hint)
+            logger.warning("支付渠道 %s 配置不完整，收银台已禁用（缺少：%s）", code,
+                           "、".join(missing) or "-")
             return {"gateway": None, "configured": False, "available": False,
-                    "hint": hint + "，暂不可用，请联系管理员"}
-        hint += "，已回退模拟支付（调试模式）"
-        return {"gateway": MockGateway(), "configured": False, "available": True, "hint": hint}
-    return {"gateway": gateway_cls(config), "configured": True, "available": True, "hint": ""}
+                    "hint": "该支付渠道暂不可用，请联系管理员", "missing": missing}
+        return {"gateway": MockGateway(), "configured": False, "available": True,
+                "hint": "渠道未配置，已回退模拟支付（调试模式）", "missing": missing}
+    return {"gateway": gateway_cls(config), "configured": True, "available": True,
+            "hint": "", "missing": []}
 
 
 def check_channels() -> list:
-    """启动自检：真实渠道已启用但配置不完整时输出告警日志（不阻断启动）。"""
+    """渠道自检：真实渠道已启用但配置不完整时返回告警文案（同时写告警日志）。"""
     problems = []
     for payment in Payment.objects.filter(is_enable=1):
         resolved = _resolve(payment.payment)
         if not resolved.get("available", True):
-            message = f"支付渠道 {payment.payment}（{payment.name}）配置不完整：{resolved['hint']}"
+            missing = "、".join(resolved.get("missing") or []) or "-"
+            message = f"支付渠道 {payment.payment}（{payment.name}）配置不完整，缺少：{missing}"
             logger.warning(message)
             problems.append(message)
     return problems
@@ -285,12 +286,28 @@ def gateway_for(payment: Payment) -> BaseGateway:
 
 
 def payment_hint(payment: Payment) -> str:
-    """前台/后台展示用：渠道未配置时返回提示文案。"""
+    """前台展示用：渠道不可用/回退提示（不包含具体缺失配置项）。"""
     return _resolve(payment.payment)["hint"]
 
 
+def payment_admin_hint(payment: Payment) -> str:
+    """后台展示用：在提示后补充具体缺失的配置项，便于运营排查。"""
+    resolved = _resolve(payment.payment)
+    text = resolved["hint"] or ""
+    missing = resolved.get("missing") or []
+    if missing:
+        text = f"{text}（缺少：{'、'.join(missing)}）" if text else f"缺少：{'、'.join(missing)}"
+    return text
+
+
+def channel_status(code: str) -> dict:
+    """后台支付方式页：渠道可用性（configured 已配置 / available 收银台可用）。"""
+    resolved = _resolve(str(code))
+    return {"configured": resolved["configured"], "available": resolved.get("available", True)}
+
+
 def channel_hint(payment_code: str) -> str:
-    """按渠道标识取未配置提示（支付日志页使用）。"""
+    """按渠道标识取未配置提示（支付日志页使用，前台文案不含缺失项）。"""
     return _resolve(str(payment_code))["hint"]
 
 

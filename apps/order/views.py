@@ -149,6 +149,15 @@ def _pay_log_for_user(request, log_no):
     return pay_log, ""
 
 
+def _pay_log_state_message(pay_log) -> str:
+    """支付单是否仍可发起支付：返回错误文案，空表示待支付可继续。"""
+    if int(pay_log.status or 0) == 1:
+        return "支付单已支付，请勿重复支付"
+    if int(pay_log.status or 0) != 0:
+        return "支付单已关闭，请重新下单"
+    return ""
+
+
 def pay_gateway(request, log_no):
     """收银台页面：模拟支付、线下支付以及真实渠道未配置时的回退收银台。"""
     pay_log, error = _pay_log_for_user(request, log_no)
@@ -156,6 +165,9 @@ def pay_gateway(request, log_no):
         return render(request, "error.html", {"message": "支付单不存在"}, status=404)
     if error:
         return render(request, "error.html", {"message": "无权查看该支付单"}, status=403)
+    state_message = _pay_log_state_message(pay_log)
+    if state_message:
+        return render(request, "error.html", {"message": state_message}, status=403)
     return render(request, "pay_gateway.html", {
         "pay_log": pay_log,
         "hint": pay_service.channel_hint(pay_log.payment),
@@ -200,6 +212,9 @@ def pay_wechat(request, log_no):
         return render(request, "error.html", {"message": "支付单不存在"}, status=404)
     if error:
         return render(request, "error.html", {"message": "无权查看该支付单"}, status=403)
+    state_message = _pay_log_state_message(pay_log)
+    if state_message:
+        return render(request, "error.html", {"message": state_message}, status=403)
     code_url = ""
     try:
         code_url = (json.loads(pay_log.request_params or "{}") or {}).get("code_url", "")
@@ -215,6 +230,8 @@ def pay_qrcode(request, log_no):
         return HttpResponse(status=404)
     if error:
         return HttpResponse(status=403)
+    if _pay_log_state_message(pay_log):
+        return HttpResponse(status=403)
     try:
         code_url = (json.loads(pay_log.request_params or "{}") or {}).get("code_url", "")
     except (TypeError, ValueError):
@@ -223,11 +240,19 @@ def pay_qrcode(request, log_no):
         return HttpResponse(status=404)
     import io
 
-    import qrcode
-
-    image = qrcode.make(code_url)
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
+    try:
+        import qrcode
+    except ImportError:
+        # 未安装 qrcode/Pillow 时给出明确提示，避免 500
+        return HttpResponse("二维码生成组件未安装，请联系管理员", status=503,
+                            content_type="text/plain; charset=utf-8")
+    try:
+        image = qrcode.make(code_url)
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+    except Exception:  # noqa: BLE001 缺少 PIL 等图像后端时降级提示
+        return HttpResponse("二维码生成失败，请联系管理员", status=503,
+                            content_type="text/plain; charset=utf-8")
     return HttpResponse(buffer.getvalue(), content_type="image/png")
 
 
