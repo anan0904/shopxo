@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ goods.title }} - {{ site.title }}{% endblock %}
 {% block content %}
-<div class="detail-top" data-goods-detail data-goods-id="{{ goods.id }}"
-     data-spec-bases='{{ spec_bases_json|safe }}' data-spec-values='{{ spec_values_json|safe }}'>
+<div class="detail-top" data-goods-detail data-goods-id="{{ goods.id }}">
+    {# 规格数据统一用 json_script 输出，避免拼进 HTML 属性造成属性注入 #}
+    {{ spec_bases_json|json_script:"goods-spec-bases" }}
+    {{ spec_values_json|json_script:"goods-spec-values" }}
     <div class="gallery">
         <div class="main-img">
             <img id="main-image" src="{{ images.0 }}" alt="{{ goods.title }}">

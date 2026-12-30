@@ -72,8 +72,11 @@
     const specGroups = root.querySelectorAll("[data-spec-group]");
     const buyBtn = root.querySelector("[data-buy]");
     const cartBtn = root.querySelector("[data-cart]");
-    const bases = JSON.parse(root.dataset.specBases || "[]");
-    const specValues = JSON.parse(root.dataset.specValues || "{}");
+    // 规格数据来自 json_script（页面内 #goods-spec-bases / #goods-spec-values），避免 HTML 属性注入
+    const basesEl = document.getElementById("goods-spec-bases");
+    const specValuesEl = document.getElementById("goods-spec-values");
+    const bases = JSON.parse((basesEl && basesEl.textContent) || root.dataset.specBases || "[]");
+    const specValues = JSON.parse((specValuesEl && specValuesEl.textContent) || root.dataset.specValues || "{}");
 
     const selected = {};
 

@@ -21,7 +21,11 @@ from services.common import (
 
 
 def login_view(request):
-    referer = request.GET.get("referer") or request.POST.get("referer") or "/user/"
+    from services.security import safe_redirect_url
+
+    referer = safe_redirect_url(
+        request.GET.get("referer") or request.POST.get("referer") or "/user/", "/user/"
+    )
     login_type = request.POST.get("login_type") or request.GET.get("type") or "pwd"
     if request.method == "POST":
         if login_type == "code":
@@ -63,7 +67,11 @@ def code_send(request):
 
 
 def register_view(request):
-    referer = request.GET.get("referer") or request.POST.get("referer") or "/user/"
+    from services.security import safe_redirect_url
+
+    referer = safe_redirect_url(
+        request.GET.get("referer") or request.POST.get("referer") or "/user/", "/user/"
+    )
     if request.method == "POST":
         ret = user_service.register(
             request,

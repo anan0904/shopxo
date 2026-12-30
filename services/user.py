@@ -40,18 +40,30 @@ def find_user(accounts: str) -> User | None:
 
 
 def login(request, accounts: str, pwd: str) -> dict:
+    from services import security
+
     accounts = (accounts or "").strip()
     if not accounts or not pwd:
         return fail("请填写帐号和密码")
+    ip = security.client_ip(request)
+    left = security.locked_seconds("pwd", accounts, ip)
+    if left > 0:
+        return fail(f"登录失败次数过多，请 {left} 秒后再试")
+
     user = find_user(accounts)
     if not user:
+        security.record_failure("pwd", accounts, ip)
         return fail("帐号不存在")
     check = user_status_check(user)
     if check["code"] != 0:
         return check
     if user.pwd != pwd_encrypt(pwd, user.salt):
+        left = security.record_failure("pwd", accounts, ip)
+        if left > 0:
+            return fail(f"密码错误次数过多，请 {left} 秒后再试")
         return fail("密码错误")
 
+    security.clear_failures("pwd", accounts, ip)
     user.upd_time = now_ts()
     user.save(update_fields=["upd_time"])
     request.session["user_id"] = user.id
@@ -120,13 +132,20 @@ def logout(request) -> None:
 def login_by_code(request, account: str, code: str, channel: str = "", scene: str = "login") -> dict:
     """验证码登录：支持手机号（短信）与邮箱（邮件）两种渠道。"""
     from services import notify as notify_service
+    from services import security
 
     account = (account or "").strip()
     if not account:
         return fail("请填写手机号或邮箱")
+    ip = security.client_ip(request)
+    left = security.locked_seconds("code", account, ip)
+    if left > 0:
+        return fail(f"登录失败次数过多，请 {left} 秒后再试")
+
     channel = channel or notify_service.channel_for(account)
     ret = notify_service.check_code(channel, account, scene, code)
     if ret["code"] != 0:
+        security.record_failure("code", account, ip)
         return ret
 
     user = User.objects.filter(mobile=account, is_delete_time=0).first() or \
@@ -136,6 +155,8 @@ def login_by_code(request, account: str, code: str, channel: str = "", scene: st
     check = user_status_check(user)
     if check["code"] != 0:
         return check
+
+    security.clear_failures("code", account, ip)
 
     user.upd_time = now_ts()
     user.save(update_fields=["upd_time"])

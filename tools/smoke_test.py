@@ -551,6 +551,41 @@ def main() -> int:
         ret = anon_api.post(url, payload).json()
         check(f"匿名写接口被拒绝：{url}", ret["code"] == -100, str(ret.get("msg")))
 
+    print("\n== 9.2 登录安全与查询性能 ==")
+    from django.core.cache import cache
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from services import security
+
+    cache.clear()
+    limited = Client()
+    last_ret = {}
+    for _ in range(security.LOGIN_MAX_FAILS + 1):
+        last_ret = limited.post("/api/user/login/", {"accounts": "nosuchuser", "pwd": "wrong"}).json()
+    check("连续登录失败触发限速", "次数过多" in last_ret["msg"], last_ret["msg"])
+    ret = limited.post("/api/user/login/", {"accounts": "nosuchuser", "pwd": "wrong"}).json()
+    check("锁定期间拒绝继续尝试", "次数过多" in ret["msg"], ret["msg"])
+    cache.clear()
+
+    redirect_client = Client()
+    redirect_client.get("/user/login/")
+    resp = redirect_client.post("/user/login/", {
+        "accounts": "demo", "pwd": "123456", "referer": "//evil.com",
+        "csrfmiddlewaretoken": csrf(redirect_client),
+    })
+    check("登录跳转拦截站外地址", resp.status_code == 302 and resp["Location"] == "/user/",
+          f"{resp.status_code} {resp.get('Location')}")
+    cache.clear()
+
+    detail_html = client.get(f"/goods/{goods.id}/").content.decode()
+    check("规格数据不再注入 HTML 属性", "data-spec-bases=" not in detail_html)
+    check("规格数据使用 json_script 输出", 'id="goods-spec-bases"' in detail_html)
+
+    with CaptureQueriesContext(connection) as queries:
+        admin.get("/admin/category/")
+    check("分类列表无 N+1 查询", len(queries) < 60, f"{len(queries)} queries")
+
     print("\n== 10. 真实支付渠道（本地密钥自测） ==")
     import base64
     import json as _json

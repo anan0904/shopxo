@@ -54,18 +54,28 @@ def login_view(request):
     error = ""
     if request.method == "POST":
         from apps.adminpanel.models import Admin
+        from services import security
         from services.user import pwd_encrypt
 
         accounts = (request.POST.get("accounts") or "").strip()
         pwd = request.POST.get("pwd") or ""
+        ip = security.client_ip(request)
+        left = security.locked_seconds("admin", accounts, ip)
+        if left > 0:
+            error = f"登录失败次数过多，请 {left} 秒后再试"
+            return render(request, "admin/login.html", {"error": error})
+
         admin = Admin.objects.filter(username=accounts, status=0).first() or \
             Admin.objects.filter(mobile=accounts, status=0).first() or \
             Admin.objects.filter(email=accounts, status=0).first()
         if not admin:
+            security.record_failure("admin", accounts, ip)
             error = "管理员帐号不存在"
         elif admin.login_pwd != pwd_encrypt(pwd, admin.login_salt):
-            error = "密码错误"
+            left = security.record_failure("admin", accounts, ip)
+            error = f"密码错误次数过多，请 {left} 秒后再试" if left > 0 else "密码错误"
         else:
+            security.clear_failures("admin", accounts, ip)
             admin.login_total = admin.login_total + 1
             admin.login_time = now_ts()
             admin.save(update_fields=["login_total", "login_time"])
@@ -349,14 +359,21 @@ def goods_status(request):
 # --------------------------------------------------------------------------
 @admin_login_required
 def category_list(request):
+    from django.db.models import Count
+
     categories = list(GoodsCategory.objects.order_by("pid", "sort", "id"))
     parent_map = {c.id: c.name for c in categories}
+    # 一次性统计各分类的商品数，避免逐行 count 造成 N+1 查询
+    counts = dict(
+        GoodsCategoryJoin.objects.values_list("category_id")
+        .annotate(total=Count("category_id"))
+    )
     rows = []
     for c in categories:
         rows.append({
             "category": c,
             "parent_name": parent_map.get(c.pid, "顶级分类"),
-            "goods_count": GoodsCategoryJoin.objects.filter(category_id=c.id).count(),
+            "goods_count": counts.get(c.id, 0),
         })
     return render(request, "admin/category_list.html", {"rows": rows, "categories": categories})
 
