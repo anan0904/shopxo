@@ -364,11 +364,17 @@ def pay_index(request):
 
 
 @csrf_exempt
+@require_POST
 def pay_notify(request, payment):
+    """支付异步回调（与 /pay/notify/ 同一套校验逻辑）。
+
+    真实渠道用签名校验；模拟/回退支付用会话用户 + 支付单归属校验，拒绝匿名伪造。
+    """
     params = _params(request)
     if "json" in (request.content_type or ""):
         params = {"_body": request.body.decode("utf-8", "ignore")}
     params["_headers"] = dict(request.headers)
+    params["_user_id"] = request.session.get("user_id") or 0
     ret = pay_service.pay_notify(payment, params)
     respond = ret.get("data", {}).get("respond") if isinstance(ret.get("data"), dict) else None
     if respond:

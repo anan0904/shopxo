@@ -210,8 +210,11 @@ class WeChatGateway(BaseGateway):
         pay_log = self.log_by_no(data.get("out_trade_no", ""))
         if not pay_log:
             return _fail_respond("支付日志不存在")
-        if pay_log.status == 1:
+        state = self.log_state(pay_log)
+        if state == "paid":
             return _success()
+        if state == "closed":
+            return _fail_respond("支付单已关闭")
 
         amount = (data.get("amount") or {}).get("total")
         if amount is not None and int(amount) != _to_cents(pay_log.total_price):

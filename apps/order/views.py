@@ -152,6 +152,8 @@ def pay_notify(request, payment):
     if "json" in (request.content_type or ""):
         params = {"_body": request.body.decode("utf-8", "ignore")}
     params["_headers"] = dict(request.headers)
+    # 模拟支付/回退支付以会话用户校验支付单归属，真实渠道以签名校验
+    params["_user_id"] = request.session.get("user_id") or 0
 
     ret = pay_service.pay_notify(payment, params)
     respond = ret.get("data", {}).get("respond") if isinstance(ret.get("data"), dict) else None

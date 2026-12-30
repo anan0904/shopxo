@@ -60,6 +60,15 @@ class BaseGateway:
             return None
         return PayLog.objects.filter(log_no=str(log_no)).first()
 
+    @staticmethod
+    def log_state(pay_log: PayLog) -> str:
+        """支付日志状态：'' 可继续处理，'paid' 已支付（幂等），'closed' 已关闭。"""
+        if pay_log.status == 1:
+            return "paid"
+        if pay_log.status == 2:
+            return "closed"
+        return ""
+
     def order_ids(self, pay_log: PayLog) -> list:
         return list(
             PayLogValue.objects.filter(pay_log_id=pay_log.id).values_list("business_id", flat=True)
@@ -81,7 +90,11 @@ class BaseGateway:
 
 
 class MockGateway(BaseGateway):
-    """模拟支付网关：跳转本地收银台，点击后触发回调完成支付。"""
+    """模拟支付网关：跳转本地收银台，点击后触发回调完成支付。
+
+    回调同样需要校验：支付单必须存在且未关闭，操作人必须是下单用户
+    （防止匿名伪造 log_no 直接把订单改成已支付）。
+    """
 
     payment = "MockPay"
     name = "模拟支付"
@@ -94,8 +107,16 @@ class MockGateway(BaseGateway):
         pay_log = self.log_by_no(params.get("log_no", ""))
         if not pay_log:
             return fail("支付日志不存在")
-        if pay_log.status == 1:
+        state = self.log_state(pay_log)
+        if state == "paid":
             return ok(msg="支付成功")
+        if state == "closed":
+            return fail("支付单已关闭，不能重复支付")
+
+        user_id = params.get("_user_id")
+        if not user_id or int(user_id) != int(pay_log.user_id):
+            return fail("无权操作该支付单", -403)
+
         return self.mark_success(pay_log, trade_no=params.get("trade_no", "") or f"MOCK{pay_log.log_no}")
 
 

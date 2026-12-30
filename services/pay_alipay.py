@@ -165,8 +165,11 @@ class AlipayGateway(BaseGateway):
         pay_log = self.log_by_no(data.get("out_trade_no", ""))
         if not pay_log:
             return fail("支付日志不存在")
-        if pay_log.status == 1:
+        state = self.log_state(pay_log)
+        if state == "paid":
             return _success("success")
+        if state == "closed":
+            return {"code": -1, "msg": "支付单已关闭", "data": {"respond": "failure", "respond_type": "text"}}
 
         amount = data.get("total_amount", "")
         if amount and float(amount) != float(pay_log.total_price):

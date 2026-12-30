@@ -47,6 +47,21 @@ def csrf(client: Client) -> str:
     return client.cookies["shopxo_csrftoken"].value
 
 
+def create_unpaid_order(user, payment, price: str = "10.00", prefix: str = "T"):
+    """构造一笔待支付订单（用于支付回调安全等回归测试）。"""
+    import time as _time
+    from decimal import Decimal
+
+    now = int(_time.time())
+    return Order.objects.create(
+        order_no=f"{prefix}{now}{Order.objects.count()}",
+        user_id=user.id, payment_id=payment.id, status=1, pay_status=0,
+        buy_number_count=1, price=Decimal(price), total_price=Decimal(price),
+        pay_price=Decimal("0.00"), refund_price=Decimal("0.00"),
+        add_time=now, upd_time=now,
+    )
+
+
 def main() -> int:
     user = User.objects.filter(username="demo").first()
     if not user:
@@ -154,6 +169,50 @@ def main() -> int:
         base.refresh_from_db()
         check("支付后库存已扣减", base.inventory == inventory_before - 2,
               f"{inventory_before} -> {base.inventory}")
+
+    print("\n== 6.1 支付回调安全 ==")
+    from services import order as order_service
+
+    order_sec = create_unpaid_order(user, payment)
+    ret = order_service.order_pay_log_create(user, [order_sec], payment, "pc")
+    sec_log_no = ret["data"]["log_no"]
+    anon = Client()
+    resp = anon.post(f"/pay/notify/{payment.payment}/", {"log_no": sec_log_no, "trade_no": "HACK"})
+    order_sec.refresh_from_db()
+    check("匿名伪造支付回调被拒绝",
+          ("无权" in resp.content.decode()) or resp.status_code in (302, 403),
+          f"status={resp.status_code}")
+    check("伪造回调未改变订单支付状态", order_sec.pay_status == 0, f"pay_status={order_sec.pay_status}")
+    ret = anon.post("/api/pay/notify/MockPay/", {"log_no": sec_log_no}).json()
+    check("开放接口伪造回调被拒绝", ret["code"] != 0, ret["msg"])
+
+    other_user = User.objects.exclude(id=user.id).first()
+    if other_user:
+        other = Client()
+        other.get("/user/login/")
+        session = other.session
+        session["user_id"] = other_user.id
+        session.save()
+        other.post(f"/pay/notify/{payment.payment}/", {"log_no": sec_log_no}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        order_sec.refresh_from_db()
+        check("他人支付单不可被回调支付", order_sec.pay_status == 0, f"pay_status={order_sec.pay_status}")
+
+    resp = client.post(f"/pay/notify/{payment.payment}/", {"log_no": sec_log_no},
+                       HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+    order_sec.refresh_from_db()
+    check("下单用户回调支付成功", resp.json()["code"] == 0 and order_sec.pay_status == 1,
+          f"pay_status={order_sec.pay_status}")
+    resp = client.post(f"/pay/notify/{payment.payment}/", {"log_no": sec_log_no},
+                       HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+    order_sec.refresh_from_db()
+    check("重复回调幂等且不报错", resp.json()["code"] == 0, resp.content.decode()[:60])
+
+    pay_log_closed = PayLog.objects.filter(log_no=sec_log_no).first()
+    pay_log_closed.status = 2
+    pay_log_closed.save(update_fields=["status"])
+    resp = client.post(f"/pay/notify/{payment.payment}/", {"log_no": sec_log_no},
+                       HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+    check("已关闭支付单拒绝回调", resp.json()["code"] != 0, resp.content.decode()[:60])
 
     print("\n== 7. 后台管理 ==")
     admin = Client()

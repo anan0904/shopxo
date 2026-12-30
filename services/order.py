@@ -345,6 +345,9 @@ def order_pay_success(order_ids, payment: Payment | None = None, trade_no: str =
     orders = list(Order.objects.filter(id__in=order_ids))
     if not orders:
         return fail("订单不存在")
+    # 已取消/已关闭的订单不允许再被回调置为已支付
+    if any(o.status in (5, 6) and o.pay_status == 0 for o in orders):
+        return fail("订单已取消或关闭，不能支付")
 
     with transaction.atomic():
         if pay_log:
