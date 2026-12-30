@@ -15,6 +15,9 @@ from django.test import Client
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE_DIR)
+# 冒烟测试以本地调试模式运行（生产默认 DEBUG=0 且强制要求 SECRET_KEY）
+os.environ.setdefault("SHOPXO_DEBUG", "1")
+os.environ.setdefault("SHOPXO_SECRET_KEY", "smoke-test-only-local-secret-key-not-for-production")
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "shopxo.settings")
 django.setup()
 

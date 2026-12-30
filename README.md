@@ -14,6 +14,9 @@
 ## 1. 快速开始
 
 ```bash
+# 0) 本地开发必须显式打开调试模式（生产默认关闭，且要求显式 SECRET_KEY）
+export SHOPXO_DEBUG=1
+
 # 1) 安装依赖（建议虚拟环境）
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
@@ -33,6 +36,28 @@ python manage.py runserver 0.0.0.0:8000
 
 依赖说明：`Django` 为必需；`cryptography`（支付宝/微信签名与回调解密）与 `qrcode`（微信扫码支付二维码）为可选依赖，
 未安装时真实渠道自动回退为模拟支付，演示链路不受影响。
+
+### 生产环境配置
+
+| 环境变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `SHOPXO_DEBUG` | 调试模式，生产必须为 `0` | `0` |
+| `SHOPXO_SECRET_KEY` | 密钥，`DEBUG=0` 时未设置会直接启动失败 | 无（本地调试自动使用临时值） |
+| `SHOPXO_ALLOWED_HOSTS` | 允许访问的域名，逗号分隔 | `localhost,127.0.0.1,[::1]` |
+| `SHOPXO_HTTPS` | 站点走 HTTPS，开启安全 Cookie / HSTS / 跳转 | `0` |
+| `SHOPXO_HSTS_SECONDS` | HSTS 有效期 | 开启 HTTPS 时 31536000 |
+| `SHOPXO_CSRF_TRUSTED_ORIGINS` | CSRF 可信来源，逗号分隔 | 空 |
+
+```bash
+export SHOPXO_DEBUG=0 \
+       SHOPXO_SECRET_KEY="$(python -c 'import secrets;print(secrets.token_urlsafe(50))')" \
+       SHOPXO_ALLOWED_HOSTS=shop.example.com SHOPXO_HTTPS=1
+python manage.py check --deploy      # 0 issues
+python manage.py collectstatic --noinput
+```
+
+> 静态资源：`DEBUG=0` 时 Django 不再直接托管静态文件，请用 Nginx 指向 `staticfiles/`（或 `runserver --insecure` 临时预览）。
+> DIY 预览页通过 `X-Frame-Options: SAMEORIGIN` 单独放开同源嵌套，其余页面保持 `DENY`。
 
 访问地址：
 

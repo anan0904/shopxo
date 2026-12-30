@@ -9,6 +9,7 @@ import json
 
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST
 
 from apps.design.models import Layout, ThemeData
@@ -140,6 +141,7 @@ def diy_layout(request):
     return HttpResponseRedirect("/admin/diy/")
 
 
+@xframe_options_sameorigin
 def diy_preview(request, diy_id):
     """装修预览：与前台同一套渲染逻辑，便于后台 iframe 实时查看。"""
     diy = design_service.get_diy(diy_id)

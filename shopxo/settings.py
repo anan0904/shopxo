@@ -1,12 +1,20 @@
 """ShopXO Django 工程配置。
 
 配置项通过环境变量覆盖，便于本地与生产部署：
-    SHOPXO_SECRET_KEY / SHOPXO_DEBUG / SHOPXO_DB_ENGINE / SHOPXO_DB_NAME /
-    SHOPXO_DB_USER / SHOPXO_DB_PASSWORD / SHOPXO_DB_HOST / SHOPXO_DB_PORT
+    SHOPXO_SECRET_KEY        生产必填（DEBUG=False 且未设置时启动报错）
+    SHOPXO_DEBUG             是否调试模式，默认 0；本地开发请显式设置 SHOPXO_DEBUG=1
+    SHOPXO_ALLOWED_HOSTS     允许访问的域名，逗号分隔，默认 localhost,127.0.0.1,[::1]
+    SHOPXO_HTTPS             站点是否走 HTTPS（1 时开启安全 Cookie / HSTS / 跳转）
+    SHOPXO_HSTS_SECONDS      HSTS 有效期，默认开启 HTTPS 时 31536000
+    SHOPXO_CSRF_TRUSTED_ORIGINS  CSRF 可信来源，逗号分隔
+    SHOPXO_DB_ENGINE / SHOPXO_DB_NAME / SHOPXO_DB_USER / SHOPXO_DB_PASSWORD /
+    SHOPXO_DB_HOST / SHOPXO_DB_PORT
 默认使用 SQLite，可直接运行；设置 SHOPXO_DB_ENGINE=mysql 即切换到 MySQL。
 """
 import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -15,12 +23,22 @@ def env_bool(name: str, default: bool = False) -> bool:
     return os.environ.get(name, "1" if default else "0").lower() in ("1", "true", "yes", "on")
 
 
-SECRET_KEY = os.environ.get(
-    "SHOPXO_SECRET_KEY",
-    "django-insecure-shopxo-refactor-0bq8m2x7v1n4k9s6p3r5t8w0y2z4a6c8e0g2i4k6",
-)
-DEBUG = env_bool("SHOPXO_DEBUG", True)
-ALLOWED_HOSTS = [h for h in os.environ.get("SHOPXO_ALLOWED_HOSTS", "*").split(",") if h]
+DEBUG = env_bool("SHOPXO_DEBUG", False)
+
+SECRET_KEY = os.environ.get("SHOPXO_SECRET_KEY", "").strip()
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "生产环境（SHOPXO_DEBUG=0）必须通过环境变量 SHOPXO_SECRET_KEY 提供 SECRET_KEY"
+        )
+    # 仅供本地调试使用；生产环境禁止使用该默认值
+    SECRET_KEY = "django-insecure-local-debug-only-shopxo-refactor-do-not-use-in-production"
+
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get("SHOPXO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]").split(",")
+    if host.strip()
+]
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
@@ -102,6 +120,30 @@ SESSION_COOKIE_AGE = 60 * 60 * 24 * 7
 SESSION_SAVE_EVERY_REQUEST = False
 CSRF_COOKIE_NAME = "shopxo_csrftoken"
 CSRF_FAILURE_VIEW = "apps.core.views.csrf_failure"
+
+# --------------------------------------------------------------------------
+# 安全相关配置（生产通过 SHOPXO_HTTPS=1 启用；本地 HTTP 调试保持关闭）
+# --------------------------------------------------------------------------
+HTTPS_ENABLED = env_bool("SHOPXO_HTTPS", False)
+SECURE_SSL_REDIRECT = HTTPS_ENABLED and env_bool("SHOPXO_SSL_REDIRECT", True)
+SESSION_COOKIE_SECURE = HTTPS_ENABLED
+CSRF_COOKIE_SECURE = HTTPS_ENABLED
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = False
+SECURE_HSTS_SECONDS = int(os.environ.get("SHOPXO_HSTS_SECONDS", "31536000" if HTTPS_ENABLED else "0"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = HTTPS_ENABLED
+SECURE_HSTS_PRELOAD = HTTPS_ENABLED
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+# 默认禁止页面被嵌套；DIY 预览视图单独使用 @xframe_options_sameorigin 放开同源嵌套
+X_FRAME_OPTIONS = "DENY"
+if HTTPS_ENABLED:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("SHOPXO_CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
 
 # 原系统配置常量（config/shopxo.php / app/lang/zh.php）
 SHOPXO = {
