@@ -144,6 +144,13 @@ CSRF_TRUSTED_ORIGINS = [
     for origin in os.environ.get("SHOPXO_CSRF_TRUSTED_ORIGINS", "").split(",")
     if origin.strip()
 ]
+# 可信反向代理地址列表：只有 REMOTE_ADDR 落在该列表时才读取 X-Forwarded-For，
+# 否则客户端可伪造 XFF 绕过登录限速等基于 IP 的安全策略。
+SHOPXO_TRUSTED_PROXIES = [
+    addr.strip()
+    for addr in os.environ.get("SHOPXO_TRUSTED_PROXIES", "").split(",")
+    if addr.strip()
+]
 
 # 原系统配置常量（config/shopxo.php / app/lang/zh.php）
 SHOPXO = {

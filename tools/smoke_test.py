@@ -633,6 +633,22 @@ def main() -> int:
     check("锁定期间拒绝继续尝试", "次数过多" in ret["msg"], ret["msg"])
     cache.clear()
 
+    spoof = Client()
+    spoof_ret = {}
+    for i in range(security.LOGIN_MAX_FAILS + 1):
+        spoof_ret = spoof.post("/api/user/login/", {"accounts": "nosuchuser", "pwd": "wrong"},
+                               HTTP_X_FORWARDED_FOR=f"10.9.9.{i}").json()
+    check("伪造 X-Forwarded-For 无法绕过登录限速", "次数过多" in spoof_ret["msg"], spoof_ret["msg"])
+    cache.clear()
+
+    from django.test import RequestFactory, override_settings
+
+    req = RequestFactory().get("/", REMOTE_ADDR="127.0.0.1", HTTP_X_FORWARDED_FOR="8.8.8.8")
+    check("默认只信任 REMOTE_ADDR", security.client_ip(req) == "127.0.0.1", security.client_ip(req))
+    with override_settings(SHOPXO_TRUSTED_PROXIES=["127.0.0.1"]):
+        check("可信代理下读取 X-Forwarded-For", security.client_ip(req) == "8.8.8.8",
+              security.client_ip(req))
+
     redirect_client = Client()
     redirect_client.get("/user/login/")
     resp = redirect_client.post("/user/login/", {

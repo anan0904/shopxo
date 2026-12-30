@@ -1,10 +1,14 @@
 """登录安全工具：失败限速与跳转地址校验。
 
 - 登录限速：同一「帐号 + IP」连续失败 5 次后锁定 10 分钟（缓存计数）；
+- 客户端 IP：默认只信任 REMOTE_ADDR；仅当 REMOTE_ADDR 命中
+  settings.SHOPXO_TRUSTED_PROXIES（可信反向代理）时才读取 X-Forwarded-For，
+  避免伪造 XFF 换 IP 绕过限速；
 - 跳转校验：只允许站内相对路径，避免 ?referer=//evil.com 之类的开放重定向。
 """
 from __future__ import annotations
 
+from django.conf import settings
 from django.core.cache import cache
 
 from services.common import now_ts
@@ -13,9 +17,20 @@ LOGIN_MAX_FAILS = 5
 LOGIN_LOCK_SECONDS = 600
 
 
+def _trusted_proxies() -> list:
+    values = getattr(settings, "SHOPXO_TRUSTED_PROXIES", []) or []
+    if isinstance(values, str):
+        values = values.split(",")
+    return [str(item).strip() for item in values if str(item).strip()]
+
+
 def client_ip(request) -> str:
-    forwarded = (request.META.get("HTTP_X_FORWARDED_FOR") or "").split(",")[0].strip()
-    return forwarded or request.META.get("REMOTE_ADDR", "") or "unknown"
+    remote = (request.META.get("REMOTE_ADDR") or "").strip()
+    if remote and remote in _trusted_proxies():
+        forwarded = (request.META.get("HTTP_X_FORWARDED_FOR") or "").split(",")[0].strip()
+        if forwarded:
+            return forwarded
+    return remote or "unknown"
 
 
 def _key(scope: str, account: str, ip: str) -> str:
