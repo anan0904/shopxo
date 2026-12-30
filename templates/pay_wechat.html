@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}微信扫码支付 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="gateway">
+    <h3 style="margin:0">微信扫码支付</h3>
+    <p class="muted" style="font-size:13px">支付单号：{{ pay_log.log_no }}</p>
+    <div class="amount">¥ {{ pay_log.total_price }}</div>
+    {% if code_url %}
+        <img src="/pay/qrcode/{{ pay_log.log_no }}/" alt="微信支付二维码"
+             style="width:220px;height:220px;display:block;margin:0 auto">
+        <p class="muted" style="font-size:12px;word-break:break-all">支付链接：{{ code_url }}</p>
+        <p class="tip">请使用微信「扫一扫」完成支付，支付成功后订单状态会自动更新。</p>
+        <a class="btn btn-primary btn-block mt-16" href="/user/orders/">我已支付，查看订单</a>
+    {% else %}
+        <p class="tip" style="color:#cf1322">未获取到支付二维码，请返回重新发起支付。</p>
+        <a class="btn btn-block mt-8" href="/user/orders/">返回订单</a>
+    {% endif %}
+</div>
+{% endblock %}

@@ -330,6 +330,155 @@ def main() -> int:
     check("接口-购物车(登录后)", api.get("/api/cart/index/").json()["code"] == 0)
     check("接口-订单列表", api.get("/api/order/list/").json()["code"] == 0)
 
+    print("\n== 10. 真实支付渠道（本地密钥自测） ==")
+    import base64
+    import json as _json
+    import time as _time
+    from decimal import Decimal
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    from services import aftersale  # noqa: F401  确保服务可导入
+    from services import order as order_service
+    from services import pay as pay_service
+    from services import pay_alipay, pay_wechat
+    from services import plugins as plugin_service
+
+    def gen_keypair():
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        private_pem = key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ).decode()
+        public_pem = key.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo,
+        ).decode()
+        return private_pem, public_pem
+
+    def make_order(prefix: str) -> Order:
+        now = int(_time.time())
+        no = f"{prefix}{now}"
+        return Order.objects.create(
+            order_no=no, user_id=user.id, payment_id=payment.id, status=1, pay_status=0,
+            buy_number_count=1, price=Decimal("100.00"), total_price=Decimal("100.00"),
+            pay_price=Decimal("0.00"), refund_price=Decimal("0.00"),
+            add_time=now, upd_time=now,
+        )
+
+    # 渠道未配置时仍回退模拟支付
+    check("支付宝未配置时回退模拟支付", "回退模拟支付" in pay_service.channel_hint("Alipay"))
+
+    merchant_private, _merchant_public = gen_keypair()   # 商户/应用私钥
+    alipay_private, alipay_public = gen_keypair()        # 模拟支付宝平台密钥
+    plugin_service.save_config("alipay", {
+        "app_id": "2021000000000000",
+        "merchant_private_key": merchant_private,
+        "alipay_public_key": alipay_public,
+        "gateway": "https://openapi.alipay.com/gateway.do",
+        "notify_url": "",
+    })
+    check("支付宝密钥配置生效", plugin_service.is_configured("alipay"))
+    check("支付宝渠道不再回退", pay_service.channel_hint("Alipay") == "")
+
+    alipay_payment = Payment.objects.filter(payment="Alipay").first()
+    order_alipay = make_order("ALIPAYTEST")
+    ret = pay_service.pay_begin(user, [order_alipay.id], alipay_payment.id, "pc",
+                               base_url="http://testserver/")
+    url = (ret.get("data") or {}).get("gateway_url", "")
+    check("支付宝下单返回网关地址", ret["code"] == 0 and "alipay.trade.page.pay" in url, ret["msg"])
+    check("支付宝下单签名已生成", "sign=" in url and "sign_type=RSA2" in url)
+    pay_log_alipay = PayLog.objects.filter(user_id=user.id).order_by("-id").first()
+
+    notify_params = {
+        "app_id": "2021000000000000",
+        "out_trade_no": pay_log_alipay.log_no,
+        "trade_no": "2026123122001400000001",
+        "trade_status": "TRADE_SUCCESS",
+        "total_amount": "100.00",
+        "buyer_logon_id": "demo@shopxo.local",
+        "notify_time": _time.strftime("%Y-%m-%d %H:%M:%S"),
+        "sign_type": "RSA2",
+    }
+    notify_params["sign"] = pay_alipay.rsa2_sign(
+        pay_alipay.sign_content(notify_params), alipay_private
+    )
+    ret = pay_service.pay_notify("Alipay", notify_params)
+    order_alipay.refresh_from_db()
+    check("支付宝回调验签通过", ret["code"] == 0, ret["msg"])
+    check("支付宝回调推进订单支付", order_alipay.pay_status == 1, f"pay_status={order_alipay.pay_status}")
+
+    bad_params = dict(notify_params)
+    bad_params["total_amount"] = "99.00"
+    ret = pay_service.pay_notify("Alipay", bad_params)
+    check("支付宝篡改参数验签失败", ret["code"] != 0, ret["msg"])
+
+    # 微信支付回调：平台私钥签名 + AES-256-GCM 加密 resource
+    platform_private, platform_public = gen_keypair()
+    api_v3_key = "s" * 32
+    plugin_service.save_config("weixin", {
+        "app_id": "wxtest0000000000",
+        "mch_id": "1900000001",
+        "merchant_serial_no": "5157F09EFDC096DE15EBE81A47057A72",
+        "merchant_private_key": merchant_private,
+        "api_v3_key": api_v3_key,
+        "platform_public_key": platform_public,
+        "notify_url": "https://example.com/pay/notify/WeChat/",
+    })
+    check("微信渠道配置生效", plugin_service.is_configured("weixin"))
+
+    wechat_payment = Payment.objects.filter(payment="WeChat").first()
+    order_wechat = make_order("WECHATTEST")
+    ret = order_service.order_pay_log_create(user, [order_wechat], wechat_payment, "pc")
+    pay_log_wechat = PayLog.objects.filter(log_no=ret["data"]["log_no"]).first()
+
+    plain = _json.dumps({
+        "out_trade_no": pay_log_wechat.log_no,
+        "transaction_id": "4200000000202612310000000001",
+        "trade_state": "SUCCESS",
+        "amount": {"total": 10000, "currency": "CNY"},
+        "payer": {"openid": "oUpF8uMuAJO_M2pxb1Q9zNjWeS6o"},
+    }, ensure_ascii=False)
+    resource_nonce = "abcdef123456"
+    associated_data = "transaction"
+    ciphertext = AESGCM(api_v3_key.encode()).encrypt(
+        resource_nonce.encode(), plain.encode(), associated_data.encode()
+    )
+    notify_body = _json.dumps({
+        "id": "EV-2026123100000001",
+        "event_type": "TRANSACTION.SUCCESS",
+        "resource": {
+            "algorithm": "AEAD_AES_256_GCM",
+            "ciphertext": base64.b64encode(ciphertext).decode(),
+            "nonce": resource_nonce,
+            "associated_data": associated_data,
+        },
+    })
+    wx_timestamp = str(int(_time.time()))
+    wx_nonce = "NONCE20261231"
+    wx_signature = pay_wechat.notify_signature(
+        wx_timestamp, wx_nonce, notify_body, platform_private
+    )
+    resp = client.post("/pay/notify/WeChat/", data=notify_body, content_type="application/json", HTTP_WECHATPAY_TIMESTAMP=wx_timestamp,
+                       HTTP_WECHATPAY_NONCE=wx_nonce, HTTP_WECHATPAY_SIGNATURE=wx_signature,
+                       HTTP_WECHATPAY_SERIAL="5157F09EFDC096DE15EBE81A47057A72")
+    order_wechat.refresh_from_db()
+    check("微信回调返回 SUCCESS", '"SUCCESS"' in resp.content.decode(), resp.content[:80])
+    check("微信回调推进订单支付", order_wechat.pay_status == 1, f"pay_status={order_wechat.pay_status}")
+
+    resp = client.post("/pay/notify/WeChat/", data=notify_body, content_type="application/json",
+                       HTTP_WECHATPAY_TIMESTAMP=wx_timestamp, HTTP_WECHATPAY_NONCE=wx_nonce,
+                       HTTP_WECHATPAY_SIGNATURE="bad-signature")
+    check("微信错误签名被拒绝", '"FAIL"' in resp.content.decode())
+
+    # 复位为未配置，保持演示环境走模拟支付
+    plugin_service.save_config("alipay", {"app_id": "", "merchant_private_key": "", "alipay_public_key": ""})
+    plugin_service.save_config("weixin", {"app_id": "", "mch_id": "", "merchant_serial_no": "",
+                                          "merchant_private_key": "", "api_v3_key": "",
+                                          "platform_public_key": "", "notify_url": ""})
+    check("清空密钥后恢复模拟支付", "回退模拟支付" in pay_service.channel_hint("WeChat"))
+
     print("\n" + "=" * 60)
     if FAILS:
         print(f"失败 {len(FAILS)} 项：" + "、".join(FAILS))

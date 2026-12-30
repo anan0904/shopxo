@@ -141,19 +141,42 @@ register_gateway("ChargePayment", UnderLineGateway)
 register_gateway("Alipay", FallbackGateway)
 register_gateway("WeChat", FallbackGateway)
 
+_CHANNELS_LOADED = False
+
+
+def load_channels() -> None:
+    """延迟加载真实渠道实现（支付宝 / 微信支付）。
+
+    渠道模块依赖本模块的 BaseGateway 与 register_gateway，因此放在函数内导入，
+    避免循环导入；缺少 cryptography 等可选依赖时保持占位实现（自动回退模拟支付）。
+    """
+    global _CHANNELS_LOADED
+    if _CHANNELS_LOADED:
+        return
+    _CHANNELS_LOADED = True
+    for module in ("services.pay_alipay", "services.pay_wechat"):
+        try:
+            __import__(module)
+        except Exception:  # noqa: BLE001 缺少依赖或配置异常时不影响主流程
+            continue
+
 
 # --------------------------------------------------------------------------
 # 渠道解析
 # --------------------------------------------------------------------------
-def _resolve(code: str) -> dict:
+def _resolve(code: str, base_url: str = "") -> dict:
     """解析支付渠道：返回 {gateway, configured, hint}。"""
+    load_channels()
     gateway_cls = _REGISTRY.get(str(code))
     if gateway_cls is None:
         return {"gateway": MockGateway(), "configured": True, "hint": "未知支付渠道，已使用模拟支付"}
-    config = plugin_service.config(code)
+    # 支付方式标识（Alipay）与插件标识（alipay）不同，需要先映射
+    plugin_code = plugin_service.plugin_code_for_payment(code) or str(code).lower()
+    config = plugin_service.config(plugin_code)
+    if base_url:
+        config["_base_url"] = base_url
     if not gateway_cls.is_configured(config):
-        item = plugin_service.definition(code)
-        missing = plugin_service.missing_fields(code) if item.get("config") else []
+        missing = plugin_service.missing_fields(plugin_code)
         hint = f"{gateway_cls.name}未配置"
         if missing:
             hint += f"（缺少：{'、'.join(missing)}）"
@@ -185,7 +208,7 @@ def available_payments() -> list:
     payments = list(Payment.objects.filter(is_enable=1).order_by("sort", "id"))
     result = []
     for payment in payments:
-        item = plugin_service.definition(payment.payment)
+        item = plugin_service.definition_for_payment(payment.payment)
         if item and not plugin_service.is_enabled(item["plugins"]):
             continue
         resolved = _resolve(payment.payment)
@@ -198,8 +221,12 @@ def available_payments() -> list:
 # --------------------------------------------------------------------------
 # 发起支付 / 回调
 # --------------------------------------------------------------------------
-def pay_begin(user, order_ids, payment_id: int, client_type: str = "pc") -> dict:
-    """发起支付：校验订单 -> 创建支付日志 -> 调用渠道。"""
+def pay_begin(user, order_ids, payment_id: int, client_type: str = "pc",
+              base_url: str = "") -> dict:
+    """发起支付：校验订单 -> 创建支付日志 -> 调用渠道。
+
+    base_url 用于真实渠道拼接异步通知/同步跳转地址（形如 http://host/）。
+    """
     if not order_ids:
         return fail("请选择需要支付的订单")
     orders = list(Order.objects.filter(id__in=order_ids, user_id=user.id, pay_status=0))
@@ -212,7 +239,7 @@ def pay_begin(user, order_ids, payment_id: int, client_type: str = "pc") -> dict
     if not payment:
         return fail("支付方式不存在")
 
-    resolved = _resolve(payment.payment)
+    resolved = _resolve(payment.payment, base_url=base_url)
     ret = order_service.order_pay_log_create(user, orders, payment, client_type)
     if ret["code"] != 0:
         return ret
@@ -223,14 +250,20 @@ def pay_begin(user, order_ids, payment_id: int, client_type: str = "pc") -> dict
     if result["code"] != 0:
         return result
 
-    # 记录渠道与回退信息，便于后台排查
-    pay_log.request_params = json.dumps({
+    # 记录渠道与回退信息，便于后台排查（保留渠道写入的 code_url 等原始数据）
+    request_params = {}
+    try:
+        request_params = json.loads(pay_log.request_params or "{}")
+    except (TypeError, ValueError):
+        request_params = {}
+    request_params.update({
         "payment": payment.payment,
         "payment_name": payment.name,
         "client_type": client_type,
         "fallback_mock": not resolved["configured"],
         "hint": resolved["hint"],
-    }, ensure_ascii=False)
+    })
+    pay_log.request_params = json.dumps(request_params, ensure_ascii=False)
     pay_log.save(update_fields=["request_params"])
 
     result["data"]["pay_log_id"] = pay_log.id
@@ -243,12 +276,18 @@ def pay_begin(user, order_ids, payment_id: int, client_type: str = "pc") -> dict
 
 
 def pay_notify(payment_code: str, params: dict) -> dict:
-    """支付异步回调（对应原系统 pay/notify/<payment> 接口）。"""
+    """支付异步回调（对应原系统 pay/notify/<payment> 接口）。
+
+    params 为完整回调数据：表单渠道传 POST 字段，微信 v3 传
+    {"_body": 原始 JSON 字符串, "_headers": 请求头}。
+    """
+    load_channels()
     code = str(payment_code)
     gateway_cls = _REGISTRY.get(code)
     if gateway_cls is None:
         gateway_cls = MockGateway
-    config = plugin_service.config(code)
+    plugin_code = plugin_service.plugin_code_for_payment(code) or code.lower()
+    config = plugin_service.config(plugin_code)
     gateway = gateway_cls(config) if gateway_cls.is_configured(config) else MockGateway()
     return gateway.notify(params)
 

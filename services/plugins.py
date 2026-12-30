@@ -88,6 +88,9 @@ BUILTIN_PLUGINS = [
              "placeholder": "-----BEGIN PRIVATE KEY-----", "desc": "apiclient_key.pem 内容"},
             {"key": "api_v3_key", "name": "APIv3 密钥", "type": "text", "required": True,
              "placeholder": "32 位密钥", "desc": "用于解密回调 resource 数据"},
+            {"key": "platform_public_key", "name": "平台证书/公钥", "type": "textarea", "required": False,
+             "placeholder": "-----BEGIN CERTIFICATE-----",
+             "desc": "微信支付平台证书 PEM，用于回调验签；留空则跳过验签（仅建议调试环境）"},
             {"key": "notify_url", "name": "异步通知地址", "type": "text", "required": False,
              "placeholder": "https://your-domain/pay/notify/WeChat/", "desc": "必须是 https 公网地址"},
         ],
@@ -150,6 +153,8 @@ BUILTIN_PLUGINS = [
 ]
 
 _DEFINITION_MAP = {item["plugins"]: item for item in BUILTIN_PLUGINS}
+# 支付方式标识（如 Alipay）-> 插件定义（支付方式由支付插件安装后生成）
+_PAYMENT_MAP = {item["payment"]: item for item in BUILTIN_PLUGINS if item.get("payment")}
 
 
 # --------------------------------------------------------------------------
@@ -161,6 +166,16 @@ def definitions() -> list:
 
 def definition(code: str) -> dict:
     return _DEFINITION_MAP.get(str(code), {})
+
+
+def definition_for_payment(payment_code: str) -> dict:
+    """按支付方式标识（sxo_payment.payment）取所属支付插件定义。"""
+    return _PAYMENT_MAP.get(str(payment_code), {})
+
+
+def plugin_code_for_payment(payment_code: str) -> str:
+    item = _PAYMENT_MAP.get(str(payment_code))
+    return item["plugins"] if item else ""
 
 
 def category_id(code: str, name: str) -> int:

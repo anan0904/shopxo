@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import json
 
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from apps.order.models import Order, OrderAftersale, OrderDetail, PayLog
@@ -113,7 +114,8 @@ def order_pay(request, order_ids=""):
 
     if request.method == "POST":
         payment_id = request.POST.get("payment_id")
-        ret = pay_service.pay_begin(user, [o.id for o in pending], payment_id, "pc")
+        ret = pay_service.pay_begin(user, [o.id for o in pending], payment_id, "pc",
+                                    base_url=request.build_absolute_uri("/"))
         if ret["code"] != 0:
             return render(request, "error.html", {"message": ret["msg"]})
         url = ret["data"].get("gateway_url")
@@ -142,15 +144,22 @@ def pay_gateway(request, log_no):
     })
 
 
+@csrf_exempt
 @require_POST
 def pay_notify(request, payment):
-    """支付异步回调：模拟网关以 POST 方式通知支付结果。"""
-    params = {
-        "log_no": request.POST.get("log_no", ""),
-        "trade_no": request.POST.get("trade_no", ""),
-    }
+    """支付异步回调：模拟网关以表单通知，支付宝为表单参数，微信 v3 为 JSON + 签名头。"""
+    params = request.POST.dict()
+    if "json" in (request.content_type or ""):
+        params = {"_body": request.body.decode("utf-8", "ignore")}
+    params["_headers"] = dict(request.headers)
+
     ret = pay_service.pay_notify(payment, params)
-    pay_log = PayLog.objects.filter(log_no=params["log_no"]).first()
+    respond = ret.get("data", {}).get("respond") if isinstance(ret.get("data"), dict) else None
+    if respond:
+        # 真实渠道要求返回固定应答（支付宝 success / 微信 SUCCESS JSON）
+        return HttpResponse(respond, content_type=ret["data"].get("respond_type") or "text/plain")
+
+    pay_log = PayLog.objects.filter(log_no=params.get("log_no", "")).first()
     if is_ajax(request):
         return json_response(ret)
     if ret["code"] != 0:
@@ -162,6 +171,40 @@ def pay_notify(request, payment):
         value = PayLogValue.objects.filter(pay_log_id=pay_log.id).first()
         order_id = value.business_id if value else 0
     return HttpResponseRedirect(f"/order/pay/result/?order_id={order_id}")
+
+
+def pay_wechat(request, log_no):
+    """微信支付扫码页：展示 code_url 二维码，支付结果由异步通知处理。"""
+    pay_log = PayLog.objects.filter(log_no=log_no).first()
+    if not pay_log:
+        return render(request, "error.html", {"message": "支付单不存在"})
+    code_url = ""
+    try:
+        code_url = (json.loads(pay_log.request_params or "{}") or {}).get("code_url", "")
+    except (TypeError, ValueError):
+        code_url = ""
+    return render(request, "pay_wechat.html", {"pay_log": pay_log, "code_url": code_url})
+
+
+def pay_qrcode(request, log_no):
+    """生成支付二维码图片（本地生成，不依赖外部服务）。"""
+    pay_log = PayLog.objects.filter(log_no=log_no).first()
+    if not pay_log:
+        return HttpResponse(status=404)
+    try:
+        code_url = (json.loads(pay_log.request_params or "{}") or {}).get("code_url", "")
+    except (TypeError, ValueError):
+        code_url = ""
+    if not code_url:
+        return HttpResponse(status=404)
+    import io
+
+    import qrcode
+
+    image = qrcode.make(code_url)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return HttpResponse(buffer.getvalue(), content_type="image/png")
 
 
 @login_required

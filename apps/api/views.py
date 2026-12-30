@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
@@ -349,7 +350,8 @@ def pay_index(request):
     params = _params(request)
     ids = [int(i) for i in str(params.get("ids", params.get("order_ids", ""))).split(",") if i.strip().isdigit()]
     if request.method == "POST" and params.get("payment_id"):
-        ret = pay_service.pay_begin(user, ids, params.get("payment_id"), params.get("client_type", "app"))
+        ret = pay_service.pay_begin(user, ids, params.get("payment_id"), params.get("client_type", "app"),
+                                    base_url=request.build_absolute_uri("/"))
         return json_response(ret)
     from apps.order.models import Order
 
@@ -364,7 +366,14 @@ def pay_index(request):
 @csrf_exempt
 def pay_notify(request, payment):
     params = _params(request)
-    return json_response(pay_service.pay_notify(payment, params))
+    if "json" in (request.content_type or ""):
+        params = {"_body": request.body.decode("utf-8", "ignore")}
+    params["_headers"] = dict(request.headers)
+    ret = pay_service.pay_notify(payment, params)
+    respond = ret.get("data", {}).get("respond") if isinstance(ret.get("data"), dict) else None
+    if respond:
+        return HttpResponse(respond, content_type=ret["data"].get("respond_type") or "text/plain")
+    return json_response(ret)
 
 
 # --------------------------------------------------------------------------

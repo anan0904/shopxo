@@ -49,8 +49,10 @@ urlpatterns = [
     path("order/pay/<str:order_ids>/", order_views.order_pay, name="order_pay_ids"),
     path("order/pay/result/", order_views.order_pay_result, name="order_pay_result"),
 
-    # 支付网关（模拟渠道 + 异步回调）
+    # 支付网关（模拟渠道 + 真实渠道 + 异步回调）
     path("pay/gateway/<str:log_no>/", order_views.pay_gateway, name="pay_gateway"),
+    path("pay/wechat/<str:log_no>/", order_views.pay_wechat, name="pay_wechat"),
+    path("pay/qrcode/<str:log_no>/", order_views.pay_qrcode, name="pay_qrcode"),
     path("pay/notify/<str:payment>/", order_views.pay_notify, name="pay_notify"),
 
     path("region/children/", user_views.region_children, name="region_children"),
