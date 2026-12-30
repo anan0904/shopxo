@@ -171,7 +171,6 @@ def cart_index(request):
     }))
 
 
-@csrf_exempt
 @require_POST
 def cart_save(request):
     user, error = _user_or_error(request)
@@ -187,7 +186,6 @@ def cart_save(request):
     return json_response(ret)
 
 
-@csrf_exempt
 @require_POST
 def cart_stock(request):
     user, error = _user_or_error(request)
@@ -197,7 +195,6 @@ def cart_stock(request):
     return json_response(cart_service.update_stock(user.id, params.get("id", 0), params.get("stock", 1)))
 
 
-@csrf_exempt
 @require_POST
 def cart_delete(request):
     user, error = _user_or_error(request)
@@ -230,7 +227,6 @@ def buy_confirm(request):
     return json_response(ok(data))
 
 
-@csrf_exempt
 @require_POST
 def order_create(request):
     user, error = _user_or_error(request)
@@ -322,7 +318,6 @@ def order_detail(request):
     }))
 
 
-@csrf_exempt
 @require_POST
 def order_cancel(request):
     user, error = _user_or_error(request)
@@ -331,7 +326,6 @@ def order_cancel(request):
     return json_response(order_service.order_cancel(_params(request).get("id", 0), user.id, "用户"))
 
 
-@csrf_exempt
 @require_POST
 def order_collect(request):
     user, error = _user_or_error(request)
@@ -343,7 +337,6 @@ def order_collect(request):
 # --------------------------------------------------------------------------
 # 支付
 # --------------------------------------------------------------------------
-@csrf_exempt
 def pay_index(request):
     user, error = _user_or_error(request)
     if error:
@@ -437,7 +430,6 @@ def user_register(request):
     return json_response(ret)
 
 
-@csrf_exempt
 @require_POST
 def user_logout(request):
     user_service.logout(request)
@@ -475,7 +467,6 @@ def user_address(request):
     ]))
 
 
-@csrf_exempt
 @require_POST
 def user_address_save(request):
     user, error = _user_or_error(request)
@@ -486,7 +477,6 @@ def user_address_save(request):
     return json_response(user_service.address_save(user.id, params, int(address_id) if address_id else None))
 
 
-@csrf_exempt
 @require_POST
 def user_address_delete(request):
     user, error = _user_or_error(request)

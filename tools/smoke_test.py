@@ -524,6 +524,33 @@ def main() -> int:
     check("接口-购物车(登录后)", api.get("/api/cart/index/").json()["code"] == 0)
     check("接口-订单列表", api.get("/api/order/list/").json()["code"] == 0)
 
+    print("\n== 9.1 写接口鉴权与 CSRF ==")
+    from apps.api import views as api_views
+
+    guard_names = [
+        "cart_save", "cart_stock", "cart_delete", "order_create", "order_cancel",
+        "order_collect", "pay_index", "user_address_save", "user_address_delete",
+    ]
+    for name in guard_names:
+        func = getattr(api_views, name)
+        check(f"写接口已开启 CSRF 校验：{name}", not getattr(func, "csrf_exempt", False))
+
+    anon_api = Client()
+    auth_urls = [
+        ("/api/cart/save/", {"goods_id": goods.id, "stock": 1}),
+        ("/api/cart/stock/", {"id": 1, "stock": 1}),
+        ("/api/cart/delete/", {"ids": "1"}),
+        ("/api/order/create/", {"buy_type": "goods", "goods_id": goods.id}),
+        ("/api/order/cancel/", {"id": 1}),
+        ("/api/order/collect/", {"id": 1}),
+        ("/api/pay/index/", {"ids": "1"}),
+        ("/api/user/address/save/", {"name": "x"}),
+        ("/api/user/address/delete/", {"id": 1}),
+    ]
+    for url, payload in auth_urls:
+        ret = anon_api.post(url, payload).json()
+        check(f"匿名写接口被拒绝：{url}", ret["code"] == -100, str(ret.get("msg")))
+
     print("\n== 10. 真实支付渠道（本地密钥自测） ==")
     import base64
     import json as _json
