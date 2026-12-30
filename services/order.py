@@ -547,19 +547,30 @@ def auto_close_minutes() -> int:
     return max(0, config_service.get_int("common_order_auto_close_time", AUTO_CLOSE_MINUTES_DEFAULT))
 
 
+def _close_order_pay_logs(order_id: int) -> int:
+    """关闭订单关联的未支付支付日志，避免关单后收银台仍可打开/回调。"""
+    log_ids = list(
+        PayLogValue.objects.filter(business_id=order_id).values_list("pay_log_id", flat=True)
+    )
+    if not log_ids:
+        return 0
+    return PayLog.objects.filter(id__in=log_ids, status=0).update(status=2)
+
+
 def _auto_close_one(order: Order, minutes: int) -> dict:
     """关闭单笔超时订单：条件更新状态、回滚预占库存、写日志与站内消息。"""
     now = now_ts()
     original_status = order.status
     with transaction.atomic():
         updated = Order.objects.filter(
-            id=order.id, status__in=(0, 1), pay_status=0
+            id=order.id, status=1, pay_status=0
         ).update(status=6, close_time=now, upd_time=now)
         if not updated:
             return fail("订单状态已变化")
         order.refresh_from_db()
         history_add(order.id, original_status, 6, f"超时 {minutes} 分钟未支付，系统自动关闭", 0, SYSTEM_NAME)
         inventory_rollback(order)
+        _close_order_pay_logs(order.id)
         message_add(
             order.user_id, "订单已自动关闭",
             f"订单 {order.order_no} 超过 {minutes} 分钟未支付，已自动关闭并释放库存", order.id,
@@ -575,7 +586,8 @@ def order_auto_close(timeout_minutes: int | None = None, limit: int = 200) -> di
 
     deadline = now_ts() - minutes * 60
     candidates = (
-        Order.objects.filter(status__in=(0, 1), pay_status=0, add_time__lte=deadline)
+        # 仅处理「待付款」订单；待确认（status=0）订单未进入支付环节，不参与超时关单
+        Order.objects.filter(status=1, pay_status=0, add_time__lte=deadline)
         .exclude(is_under_line=1)  # 线下支付订单等待商家收款，不做超时关闭
         .order_by("id")[:max(1, limit)]
     )

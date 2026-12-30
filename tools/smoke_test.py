@@ -515,10 +515,27 @@ def main() -> int:
         ret = order_service.order_auto_close(30)
         check("未超时订单不会被关闭", timeout_id not in ret["data"]["order_ids"], str(ret["data"]))
 
+        # 待确认（status=0）订单不参与超时关单
+        Order.objects.filter(id=timeout_id).update(status=0, add_time=_now_ts() - 3600)
+        ret = order_service.order_auto_close(30)
+        pending_order = Order.objects.filter(id=timeout_id).first()
+        check("待确认订单不被自动关闭",
+              pending_order.status == 0 and timeout_id not in ret["data"]["order_ids"],
+              f"status={pending_order.status}")
+        Order.objects.filter(id=timeout_id).update(status=1)
+
+        # 支付日志应随订单一起关闭
+        pay_log_ret = order_service.order_pay_log_create(
+            user, [Order.objects.get(id=timeout_id)], payment, "pc")
+        pay_log_auto = PayLog.objects.filter(log_no=pay_log_ret["data"]["log_no"]).first()
+        check("关单前支付日志为待支付", pay_log_auto.status == 0, f"status={pay_log_auto.status}")
+
         Order.objects.filter(id=timeout_id).update(add_time=_now_ts() - 3600)
         ret = order_service.order_auto_close(30)
         timeout_order = Order.objects.filter(id=timeout_id).first()
         check("超时未支付订单被自动关闭", timeout_id in ret["data"]["order_ids"], str(ret["data"]))
+        pay_log_auto.refresh_from_db()
+        check("超时关单同步关闭支付日志", pay_log_auto.status == 2, f"status={pay_log_auto.status}")
         check("超时订单状态为已关闭", timeout_order.status == 6 and timeout_order.pay_status == 0,
               f"status={timeout_order.status}, pay_status={timeout_order.pay_status}")
         timeout_base.refresh_from_db()
