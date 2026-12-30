@@ -9,7 +9,7 @@ from services import config as config_service
 from services import design as design_service
 from services import goods as goods_service
 from services import i18n as i18n_service
-from services.common import attachment_url, paginate, page_size_default
+from services.common import attachment_url, paginate, page_size_default, safe_int
 
 
 def home(request):
@@ -61,7 +61,7 @@ def article_list(request):
     category_id = request.GET.get("category_id")
     qs = Article.objects.filter(is_enable=1).order_by("-id")
     if category_id:
-        qs = qs.filter(article_category_id=int(category_id))
+        qs = qs.filter(article_category_id=safe_int(category_id))
     page_data = paginate(qs, request.GET.get("page", 1), page_size_default())
     return render(request, "article_list.html", {
         "page_data": page_data,

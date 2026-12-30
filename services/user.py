@@ -11,7 +11,7 @@ import string
 from apps.goods.models import GoodsFavor
 from apps.user.models import User, UserAddress, UserIntegralLog
 from services import config as config_service
-from services.common import fail, now_ts, ok
+from services.common import fail, now_ts, ok, safe_int
 
 
 def random_salt(length: int = 6) -> str:
@@ -224,9 +224,9 @@ def address_save(user_id: int, data: dict, address_id: int | None = None) -> dic
         "alias": (data.get("alias") or "").strip(),
         "name": name,
         "tel": tel,
-        "province": int(data.get("province") or 0),
-        "city": int(data.get("city") or 0),
-        "county": int(data.get("county") or 0),
+        "province": safe_int(data.get("province")),
+        "city": safe_int(data.get("city")),
+        "county": safe_int(data.get("county")),
         "address": address,
         "is_default": 1 if str(data.get("is_default")) in ("1", "on", "true") else 0,
         "upd_time": now_ts(),
@@ -261,11 +261,11 @@ def address_delete(user_id: int, address_id: int) -> dict:
 # 商品收藏 / 积分
 # --------------------------------------------------------------------------
 def favor_toggle(user_id: int, goods_id: int) -> dict:
-    row = GoodsFavor.objects.filter(user_id=user_id, goods_id=int(goods_id)).first()
+    row = GoodsFavor.objects.filter(user_id=user_id, goods_id=safe_int(goods_id)).first()
     if row:
         row.delete()
         return ok({"is_favor": 0}, "已取消收藏")
-    GoodsFavor.objects.create(user_id=user_id, goods_id=int(goods_id), add_time=now_ts())
+    GoodsFavor.objects.create(user_id=user_id, goods_id=safe_int(goods_id), add_time=now_ts())
     return ok({"is_favor": 1}, "收藏成功")
 
 

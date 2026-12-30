@@ -10,7 +10,7 @@ from __future__ import annotations
 from apps.cart.models import Cart
 from apps.goods.models import Goods
 from services import goods as goods_service
-from services.common import now_ts, price_float, spec_json, spec_load, spec_text
+from services.common import now_ts, price_float, safe_int, spec_json, spec_load, spec_text
 
 
 def cart_queryset(user_id: int):
@@ -83,7 +83,7 @@ def cart_summary(user_id: int, ids=None) -> dict:
 
 
 def save(user_id: int, goods_id: int, stock: int = 1, spec=None) -> dict:
-    from services.common import fail, ok
+    from services.common import safe_int,  fail, ok
 
     try:
         stock = int(stock)
@@ -92,7 +92,7 @@ def save(user_id: int, goods_id: int, stock: int = 1, spec=None) -> dict:
     if stock < 1:
         return fail("购买数量不能小于1")
 
-    goods = Goods.objects.filter(id=int(goods_id), is_shelves=1, is_delete_time=0).first()
+    goods = Goods.objects.filter(id=safe_int(goods_id), is_shelves=1, is_delete_time=0).first()
     if not goods:
         return fail("商品不存在或已下架", -2)
 
@@ -142,7 +142,7 @@ def save(user_id: int, goods_id: int, stock: int = 1, spec=None) -> dict:
 
 
 def update_stock(user_id: int, cart_id: int, stock: int) -> dict:
-    from services.common import fail, ok
+    from services.common import safe_int,  fail, ok
 
     row = Cart.objects.filter(id=int(cart_id), user_id=user_id).first()
     if not row:
@@ -174,7 +174,7 @@ def update_stock(user_id: int, cart_id: int, stock: int) -> dict:
 
 
 def delete(user_id: int, ids) -> dict:
-    from services.common import fail, ok
+    from services.common import safe_int,  fail, ok
 
     if isinstance(ids, str):
         ids = [i for i in ids.split(",") if i.strip().isdigit()]

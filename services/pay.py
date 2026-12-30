@@ -18,7 +18,7 @@ from django.db import transaction
 from apps.order.models import Order, PayLog, PayLogValue, Payment
 from services import order as order_service
 from services import plugins as plugin_service
-from services.common import fail, now_ts, ok
+from services.common import fail, now_ts, ok, safe_int
 
 # 渠道标识 -> 网关实现类（由各渠道模块注册）
 _REGISTRY: dict[str, type["BaseGateway"]] = {}
@@ -294,7 +294,7 @@ def pay_begin(user, order_ids, payment_id: int, client_type: str = "pc",
     if any(o.status not in (0, 1) for o in orders):
         return fail("存在不可支付的订单")
 
-    payment = Payment.objects.filter(id=int(payment_id), is_enable=1).first()
+    payment = Payment.objects.filter(id=safe_int(payment_id), is_enable=1).first()
     if not payment:
         return fail("支付方式不存在")
 

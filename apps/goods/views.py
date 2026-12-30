@@ -125,7 +125,7 @@ def detail(request, goods_id):
 
 
 def comments(request, goods_id):
-    queryset = GoodsComments.objects.filter(goods_id=int(goods_id), is_show=1).order_by("-id")
+    queryset = GoodsComments.objects.filter(goods_id=safe_int(goods_id), is_show=1).order_by("-id")
     page_data = paginate(queryset, request.GET.get("page", 1), 10)
     return render(request, "goods_comments.html", {
         "page_data": page_data,

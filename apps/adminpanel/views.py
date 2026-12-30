@@ -36,6 +36,7 @@ from services.common import (
     ok,
     paginate,
     page_size_default,
+    safe_int,
 )
 
 GOODS_FIELDS = [
@@ -145,7 +146,7 @@ def goods_list(request):
         queryset = queryset.filter(title__icontains=keyword)
     if category_id:
         queryset = queryset.filter(
-            id__in=GoodsCategoryJoin.objects.filter(category_id=int(category_id)).values_list("goods_id", flat=True)
+            id__in=GoodsCategoryJoin.objects.filter(category_id=safe_int(category_id)).values_list("goods_id", flat=True)
         )
     if shelves in ("0", "1"):
         queryset = queryset.filter(is_shelves=int(shelves))
@@ -213,7 +214,7 @@ def sync_goods_price_summary(goods: Goods) -> None:
 
 @admin_login_required
 def goods_form(request, goods_id=None):
-    goods = Goods.objects.filter(id=int(goods_id)).first() if goods_id else None
+    goods = Goods.objects.filter(id=safe_int(goods_id)).first() if goods_id else None
     if goods_id and not goods:
         return render(request, "admin/error.html", {"message": "商品不存在"})
 
@@ -225,21 +226,21 @@ def goods_form(request, goods_id=None):
 
         payload = {
             "title": title,
-            "brand_id": int(data.get("brand_id") or 0),
+            "brand_id": safe_int(data.get("brand_id")),
             "simple_desc": (data.get("simple_desc") or "").strip(),
             "images": (data.get("images") or "").strip(),
             "price": (data.get("price") or "0").strip(),
             "original_price": (data.get("original_price") or "0").strip(),
-            "inventory": int(data.get("inventory") or 0),
+            "inventory": safe_int(data.get("inventory")),
             "inventory_unit": (data.get("inventory_unit") or "").strip(),
-            "buy_min_number": int(data.get("buy_min_number") or 1),
-            "buy_max_number": int(data.get("buy_max_number") or 0),
+            "buy_min_number": safe_int(data.get("buy_min_number"), 1),
+            "buy_max_number": safe_int(data.get("buy_max_number")),
             "is_shelves": 1 if str(data.get("is_shelves", "")) in ("1", "on") else 0,
             "content_web": data.get("content_web") or "",
             "seo_title": (data.get("seo_title") or "").strip(),
             "seo_keywords": (data.get("seo_keywords") or "").strip(),
             "seo_desc": (data.get("seo_desc") or "").strip(),
-            "sort_level": int(data.get("sort_level") or 0),
+            "sort_level": safe_int(data.get("sort_level")),
             "upd_time": now_ts(),
         }
         # 价格允许「4500.00-5500.00」区间写法，Decimal 字段只接受单个数值
@@ -334,7 +335,7 @@ def _goods_form_context(goods, error=""):
 @admin_login_required
 @require_POST
 def goods_delete(request):
-    goods = Goods.objects.filter(id=int(request.POST.get("id", 0))).first()
+    goods = Goods.objects.filter(id=safe_int(request.POST.get("id"))).first()
     if not goods:
         return json_response({"code": -1, "msg": "商品不存在", "data": None})
     goods.is_delete_time = now_ts()
@@ -345,7 +346,7 @@ def goods_delete(request):
 @admin_login_required
 @require_POST
 def goods_status(request):
-    goods = Goods.objects.filter(id=int(request.POST.get("id", 0))).first()
+    goods = Goods.objects.filter(id=safe_int(request.POST.get("id"))).first()
     if not goods:
         return json_response({"code": -1, "msg": "商品不存在", "data": None})
     goods.is_shelves = 1 if goods.is_shelves == 0 else 0
@@ -380,7 +381,7 @@ def category_list(request):
 
 @admin_login_required
 def category_form(request, category_id=None):
-    category = GoodsCategory.objects.filter(id=int(category_id)).first() if category_id else None
+    category = GoodsCategory.objects.filter(id=safe_int(category_id)).first() if category_id else None
     if request.method == "POST":
         name = (request.POST.get("name") or "").strip()
         if not name:
@@ -389,12 +390,12 @@ def category_form(request, category_id=None):
                 "categories": GoodsCategory.objects.order_by("sort", "id"),
             })
         payload = {
-            "pid": int(request.POST.get("pid") or 0),
+            "pid": safe_int(request.POST.get("pid")),
             "name": name,
             "vice_name": (request.POST.get("vice_name") or "").strip(),
             "describe": (request.POST.get("describe") or "").strip(),
             "icon": (request.POST.get("icon") or "").strip(),
-            "sort": int(request.POST.get("sort") or 0),
+            "sort": safe_int(request.POST.get("sort")),
             "is_enable": 1 if str(request.POST.get("is_enable", "1")) in ("1", "on") else 0,
             "is_home_recommended": 1 if str(request.POST.get("is_home_recommended", "0")) in ("1", "on") else 0,
             "upd_time": now_ts(),
@@ -415,7 +416,7 @@ def category_form(request, category_id=None):
 @admin_login_required
 @require_POST
 def category_delete(request):
-    category = GoodsCategory.objects.filter(id=int(request.POST.get("id", 0))).first()
+    category = GoodsCategory.objects.filter(id=safe_int(request.POST.get("id"))).first()
     if not category:
         return json_response({"code": -1, "msg": "分类不存在", "data": None})
     if GoodsCategory.objects.filter(pid=category.id).exists():
@@ -446,7 +447,7 @@ def brand_form(request, brand_id=None):
             "logo": (request.POST.get("logo") or "").strip(),
             "describe": (request.POST.get("describe") or "").strip(),
             "website_url": (request.POST.get("website_url") or "").strip(),
-            "sort": int(request.POST.get("sort") or 0),
+            "sort": safe_int(request.POST.get("sort")),
             "is_enable": 1 if str(request.POST.get("is_enable", "1")) in ("1", "on") else 0,
             "upd_time": now_ts(),
         }
@@ -463,7 +464,7 @@ def brand_form(request, brand_id=None):
 @admin_login_required
 @require_POST
 def brand_delete(request):
-    brand = Brand.objects.filter(id=int(request.POST.get("id", 0))).first()
+    brand = Brand.objects.filter(id=safe_int(request.POST.get("id"))).first()
     if not brand:
         return json_response({"code": -1, "msg": "品牌不存在", "data": None})
     Goods.objects.filter(brand_id=brand.id).update(brand_id=0)
@@ -491,7 +492,7 @@ def order_list(request):
 
 @admin_login_required
 def order_detail(request, order_id):
-    order = Order.objects.filter(id=int(order_id)).first()
+    order = Order.objects.filter(id=safe_int(order_id)).first()
     if not order:
         return render(request, "admin/error.html", {"message": "订单不存在"})
     data = order_service.order_detail_data(order)
@@ -513,7 +514,7 @@ def order_operate(request):
     elif action == "delivery":
         ret = order_service.order_delivery(
             order_id,
-            int(request.POST.get("express_id") or 0),
+            safe_int(request.POST.get("express_id")),
             (request.POST.get("express_number") or "").strip(),
             (request.POST.get("note") or "").strip(),
             creator_name,
@@ -556,7 +557,7 @@ def user_list(request):
 @admin_login_required
 @require_POST
 def user_status(request):
-    user = User.objects.filter(id=int(request.POST.get("id", 0))).first()
+    user = User.objects.filter(id=safe_int(request.POST.get("id"))).first()
     if not user:
         return json_response({"code": -1, "msg": "用户不存在", "data": None})
     user.status = 0 if user.status == 1 else 1
@@ -583,7 +584,7 @@ def payment_list(request):
 @admin_login_required
 @require_POST
 def payment_status(request):
-    payment = Payment.objects.filter(id=int(request.POST.get("id", 0))).first()
+    payment = Payment.objects.filter(id=safe_int(request.POST.get("id"))).first()
     if not payment:
         return json_response({"code": -1, "msg": "支付方式不存在", "data": None})
     payment.is_enable = 0 if payment.is_enable == 1 else 1
@@ -641,7 +642,7 @@ def aftersale_list(request):
 def aftersale_detail(request, aftersale_id):
     from services import aftersale as aftersale_service
 
-    row = aftersale_service.OrderAftersale.objects.filter(id=int(aftersale_id)).first()
+    row = aftersale_service.OrderAftersale.objects.filter(id=safe_int(aftersale_id)).first()
     if not row:
         return render(request, "admin/error.html", {"message": "售后单不存在"})
     data = aftersale_service.detail_data(row)

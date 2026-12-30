@@ -11,7 +11,7 @@ from apps.order.models import Payment
 from apps.user.models import UserAddress
 from services import cart as cart_service
 from services import goods as goods_service
-from services.common import fail, ok, price_float, spec_json, spec_load, spec_text
+from services.common import fail, ok, price_float, safe_int, spec_json, spec_load, spec_text
 
 SESSION_BUY_KEY = "buy_data"
 
@@ -68,7 +68,7 @@ def _build_item(goods: Goods, spec: list, stock: int) -> tuple[dict | None, str]
 
 
 def from_goods(goods_id: int, spec, stock: int) -> dict:
-    goods = Goods.objects.filter(id=int(goods_id)).first()
+    goods = Goods.objects.filter(id=safe_int(goods_id)).first()
     if not goods:
         return fail("商品不存在")
     spec = spec if isinstance(spec, list) else spec_load(spec)

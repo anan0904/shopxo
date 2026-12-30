@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from apps.design.models import Layout, ThemeData
 from services import design as design_service
-from services.common import admin_login_required, is_ajax, json_response, now_ts, ok
+from services.common import admin_login_required, is_ajax, json_response, now_ts, ok, safe_int
 
 
 # --------------------------------------------------------------------------
@@ -110,12 +110,12 @@ def _diy_action(request, diy) -> dict:
     if action == "add":
         return design_service.add_component(diy, request.POST.get("type", ""))
     if action == "move":
-        index = int(request.POST.get("index") or 0)
+        index = safe_int(request.POST.get("index"))
         return design_service.move_component(diy, index, request.POST.get("direction", "up"))
     if action == "remove":
-        return design_service.remove_component(diy, int(request.POST.get("index") or 0))
+        return design_service.remove_component(diy, safe_int(request.POST.get("index")))
     if action == "save_component":
-        index = int(request.POST.get("index") or 0)
+        index = safe_int(request.POST.get("index"))
         return design_service.update_component(diy, index, request.POST)
     if action == "bind":
         return design_service.bind_layout(request.POST.get("page", "home"),
@@ -162,7 +162,7 @@ def theme_list(request):
         ret = design_service.save_theme(
             request.POST.get("id") or 0,
             request.POST.get("name", ""),
-            int(request.POST.get("type") or 0),
+            safe_int(request.POST.get("type")),
             request.POST.get("data", ""),
             1 if str(request.POST.get("is_enable", "")) in ("1", "on") else 0,
         )
@@ -181,7 +181,7 @@ def theme_list(request):
 @admin_login_required
 @require_POST
 def theme_delete(request):
-    ThemeData.objects.filter(id=int(request.POST.get("id") or 0)).delete()
+    ThemeData.objects.filter(id=safe_int(request.POST.get("id"))).delete()
     return HttpResponseRedirect("/admin/theme/")
 
 
@@ -219,7 +219,7 @@ def custom_list(request):
 def custom_delete(request):
     from apps.design.models import CustomView
 
-    CustomView.objects.filter(id=int(request.POST.get("id") or 0)).delete()
+    CustomView.objects.filter(id=safe_int(request.POST.get("id"))).delete()
     return HttpResponseRedirect("/admin/custom/")
 
 

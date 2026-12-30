@@ -116,7 +116,7 @@ def goods_detail(request):
     if user:
         from services.user import favor_ids
 
-        data["is_favor"] = 1 if int(goods_id) in favor_ids(user.id) else 0
+        data["is_favor"] = 1 if safe_int(goods_id) in favor_ids(user.id) else 0
     else:
         data["is_favor"] = 0
 

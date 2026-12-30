@@ -651,6 +651,38 @@ def main() -> int:
         admin.get("/admin/category/")
     check("分类列表无 N+1 查询", len(queries) < 60, f"{len(queries)} queries")
 
+    print("\n== 9.3 非数字参数不再 500 ==")
+    fuzz_cases = [
+        ("/api/goods/detail/?id=abc", None),
+        ("/goods/1/comments/?goods_id=abc", None),
+        ("/article/?category_id=abc", None),
+        ("/user/favor/toggle/", {"goods_id": "abc", "csrfmiddlewaretoken": csrf(client)}),
+        ("/api/pay/index/", {"ids": "abc", "payment_id": "abc", "csrfmiddlewaretoken": csrf(client)}),
+    ]
+    for url, payload in fuzz_cases:
+        if payload is None:
+            resp = client.get(url)
+        else:
+            resp = client.post(url, payload)
+        check(f"非法参数不 500：{url}", resp.status_code < 500, f"status={resp.status_code}")
+
+    admin_fuzz = [
+        ("/admin/goods/form/", {"title": "参数测试商品", "price": "abc", "original_price": "abc",
+                                "inventory": "abc", "brand_id": "abc", "buy_min_number": "abc",
+                                "buy_max_number": "abc", "sort_level": "abc", "is_shelves": "1"}),
+        ("/admin/category/form/", {"name": "参数测试分类", "pid": "abc", "sort": "abc"}),
+        ("/admin/goods/status/", {"id": "abc", "is_shelves": "1"}),
+        ("/admin/order/operate/", {"action": "delivery", "id": "abc", "express_id": "abc"}),
+    ]
+    for url, payload in admin_fuzz:
+        payload["csrfmiddlewaretoken"] = csrf(admin)
+        resp = admin.post(url, payload)
+        check(f"后台非法参数不 500：{url}", resp.status_code < 500, f"status={resp.status_code}")
+    Goods.objects.filter(title="参数测试商品").delete()
+    from apps.goods.models import GoodsCategory
+
+    GoodsCategory.objects.filter(name="参数测试分类").delete()
+
     print("\n== 10. 真实支付渠道（本地密钥自测） ==")
     import base64
     import json as _json

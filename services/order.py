@@ -409,7 +409,7 @@ def order_pay_success(order_ids, payment: Payment | None = None, trade_no: str =
 # 状态操作
 # --------------------------------------------------------------------------
 def order_cancel(order_id: int, user_id: int | None = None, creator_name: str = "用户") -> dict:
-    qs = Order.objects.filter(id=int(order_id))
+    qs = Order.objects.filter(id=safe_int(order_id))
     if user_id:
         qs = qs.filter(user_id=user_id)
     order = qs.first()
@@ -433,7 +433,7 @@ def order_cancel(order_id: int, user_id: int | None = None, creator_name: str = 
 
 
 def order_collect(order_id: int, user_id: int) -> dict:
-    order = Order.objects.filter(id=int(order_id), user_id=user_id).first()
+    order = Order.objects.filter(id=safe_int(order_id), user_id=user_id).first()
     if not order:
         return fail("订单不存在")
     if order.status != 3:
@@ -452,7 +452,7 @@ def order_collect(order_id: int, user_id: int) -> dict:
 
 def order_confirm(order_id: int, creator_name: str = "管理员") -> dict:
     """待确认 -> 待付款（预约模式/后台确认）。"""
-    order = Order.objects.filter(id=int(order_id)).first()
+    order = Order.objects.filter(id=safe_int(order_id)).first()
     if not order:
         return fail("订单不存在")
     if order.status != 0:
@@ -470,7 +470,7 @@ def order_confirm(order_id: int, creator_name: str = "管理员") -> dict:
 def order_delivery(order_id: int, express_id: int = 0, express_number: str = "", note: str = "",
                    creator_name: str = "管理员") -> dict:
     """待发货 -> 待收货（后台发货）。"""
-    order = Order.objects.filter(id=int(order_id)).first()
+    order = Order.objects.filter(id=safe_int(order_id)).first()
     if not order:
         return fail("订单不存在")
     if order.status != 2:
@@ -505,7 +505,7 @@ def order_delivery(order_id: int, express_id: int = 0, express_number: str = "",
 
 
 def order_close(order_id: int, creator_name: str = "管理员") -> dict:
-    order = Order.objects.filter(id=int(order_id)).first()
+    order = Order.objects.filter(id=safe_int(order_id)).first()
     if not order:
         return fail("订单不存在")
     if order.status in (4, 5, 6):
@@ -596,7 +596,7 @@ def order_delete(order_id: int, user_id: int) -> dict:
 
 def under_line_pay_confirm(order_id: int, creator_name: str = "管理员") -> dict:
     """后台确认线下支付收款。"""
-    order = Order.objects.filter(id=int(order_id)).first()
+    order = Order.objects.filter(id=safe_int(order_id)).first()
     if not order:
         return fail("订单不存在")
     if order.pay_status == 1:

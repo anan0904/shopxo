@@ -65,8 +65,8 @@ def category_tree(root_pid: int = 0, enabled_only: bool = True) -> list:
 
 
 def category_ids_with_children(category_id: int) -> list:
-    ids = [int(category_id)]
-    pending = [int(category_id)]
+    ids = [safe_int(category_id)]
+    pending = [safe_int(category_id)]
     all_rows = list(GoodsCategory.objects.values_list("id", "pid"))
     while pending:
         current = pending.pop()
@@ -194,7 +194,7 @@ def spec_types(goods_id: int) -> list:
 
 
 def goods_detail(goods_id: int) -> dict | None:
-    goods = Goods.objects.filter(id=int(goods_id), is_delete_time=0).first()
+    goods = Goods.objects.filter(id=safe_int(goods_id), is_delete_time=0).first()
     if not goods:
         return None
 
