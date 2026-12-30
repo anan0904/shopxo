@@ -1,0 +1,84 @@
+{% extends "admin/base.html" %}
+{% block title %}通知日志{% endblock %}
+{% block page_title %}通知日志{% endblock %}
+{% block m_notify %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title">
+        <h3>短信 / 邮件日志（sxo_sms_log / sxo_email_log）</h3>
+        <div>
+            <a class="btn btn-sm {% if tab == 'sms' %}btn-primary{% endif %}" href="/admin/notify/?tab=sms">短信日志</a>
+            <a class="btn btn-sm {% if tab == 'email' %}btn-primary{% endif %}" href="/admin/notify/?tab=email">邮件日志</a>
+        </div>
+    </div>
+    <form method="get" class="filter-bar">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <select name="status">
+            <option value="">全部状态</option>
+            {% for key, name in status_text.items %}
+                <option value="{{ key }}" {% if status == key|stringformat:'s' %}selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+        </select>
+        <input type="text" name="keyword" value="{{ keyword }}" placeholder="{% if tab == 'sms' %}手机号 / 失败原因{% else %}邮箱 / 标题{% endif %}">
+        <button class="btn btn-sm btn-primary" type="submit">筛选</button>
+        <span class="muted" style="font-size:12px">短信/邮件以调试模式发送时会输出到服务端控制台</span>
+    </form>
+
+    <table class="table">
+        {% if tab == 'sms' %}
+            <thead><tr>
+                <th style="width:60px">ID</th><th style="width:100px">平台</th><th style="width:140px">手机号</th>
+                <th>内容</th><th style="width:90px">状态</th><th style="width:160px">时间</th>
+            </tr></thead>
+            <tbody>
+            {% for row in rows %}
+                <tr>
+                    <td>{{ row.id }}</td>
+                    <td class="muted">{{ row.platform }}</td>
+                    <td>{{ row.mobile }}</td>
+                    <td class="muted" style="font-size:12px;word-break:break-all">
+                        {{ row.template_value }}
+                        {% if row.reason %}<div style="color:#cf1322">失败原因：{{ row.reason }}</div>{% endif %}
+                    </td>
+                    <td>
+                        <span class="tag {% if row.status == 1 %}tag-green{% elif row.status == 2 %}tag-red{% endif %}">
+                            {% for key, name in status_text.items %}{% if key == row.status %}{{ name }}{% endif %}{% endfor %}
+                        </span>
+                    </td>
+                    <td class="muted" style="font-size:12px">{{ row.add_time|date:"Y-m-d H:i:s" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="muted">暂无短信日志</td></tr>
+            {% endfor %}
+            </tbody>
+        {% else %}
+            <thead><tr>
+                <th style="width:60px">ID</th><th style="width:90px">SMTP</th><th style="width:180px">收件人</th>
+                <th>标题</th><th style="width:90px">状态</th><th style="width:160px">时间</th>
+            </tr></thead>
+            <tbody>
+            {% for row in rows %}
+                <tr>
+                    <td>{{ row.id }}</td>
+                    <td class="muted">{{ row.smtp_host|default:"console" }}</td>
+                    <td>{{ row.email }}</td>
+                    <td class="muted" style="font-size:12px">
+                        {{ row.title }}
+                        {% if row.reason %}<div style="color:#cf1322">失败原因：{{ row.reason }}</div>{% endif %}
+                    </td>
+                    <td>
+                        <span class="tag {% if row.status == 1 %}tag-green{% elif row.status == 2 %}tag-red{% endif %}">
+                            {% for key, name in status_text.items %}{% if key == row.status %}{{ name }}{% endif %}{% endfor %}
+                        </span>
+                    </td>
+                    <td class="muted" style="font-size:12px">{{ row.add_time|date:"Y-m-d H:i:s" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="muted">暂无邮件日志</td></tr>
+            {% endfor %}
+            </tbody>
+        {% endif %}
+    </table>
+    {% include "includes/pagination.html" %}
+</div>
+{% endblock %}

@@ -59,6 +59,7 @@ urlpatterns = [
 
     # 用户中心
     path("user/login/", user_views.login_view, name="user_login"),
+    path("user/code/send/", user_views.code_send, name="user_code_send"),
     path("user/register/", user_views.register_view, name="user_register"),
     path("user/logout/", user_views.logout_view, name="user_logout"),
     path("user/", user_views.center, name="user_center"),
@@ -135,6 +136,7 @@ urlpatterns = [
     path("admin/layout/", design_views.layout_list, name="admin_layout"),
     path("admin/theme/", design_views.theme_list, name="admin_theme"),
     path("admin/theme/delete/", design_views.theme_delete, name="admin_theme_delete"),
+    path("admin/notify/", admin_views.notify_logs, name="admin_notify_logs"),
     path("admin/custom/", design_views.custom_list, name="admin_custom"),
     path("admin/custom/delete/", design_views.custom_delete, name="admin_custom_delete"),
 
@@ -156,6 +158,8 @@ urlpatterns = [
     path("api/pay/index/", api_views.pay_index, name="api_pay_index"),
     path("api/pay/notify/<str:payment>/", api_views.pay_notify, name="api_pay_notify"),
     path("api/user/login/", api_views.user_login, name="api_user_login"),
+    path("api/user/login/code/", api_views.user_login_code, name="api_user_login_code"),
+    path("api/user/code/send/", api_views.user_code_send, name="api_user_code_send"),
     path("api/user/register/", api_views.user_register, name="api_user_register"),
     path("api/user/logout/", api_views.user_logout, name="api_user_logout"),
     path("api/user/info/", api_views.user_info, name="api_user_info"),

@@ -479,6 +479,58 @@ def main() -> int:
                                           "platform_public_key": "", "notify_url": ""})
     check("清空密钥后恢复模拟支付", "回退模拟支付" in pay_service.channel_hint("WeChat"))
 
+    print("\n== 11. 短信 / 邮件验证码 ==")
+    from apps.core.models import EmailLog, SmsLog
+    from services import notify as notify_service
+
+    api_client = Client()
+    ret = api_client.post("/api/user/code/send/", {
+        "account": "13800000000", "channel": "sms", "scene": "login",
+    }).json()
+    check("短信验证码发送成功", ret["code"] == 0, ret["msg"])
+    sms_code = notify_service.peek_code("sms", "13800000000", "login")
+    check("验证码为 6 位数字", len(sms_code) == 6 and sms_code.isdigit(), sms_code)
+    check("短信日志已写入", SmsLog.objects.filter(mobile="13800000000", status=1).exists())
+
+    ret = api_client.post("/api/user/code/send/", {
+        "account": "13800000000", "channel": "sms", "scene": "login",
+    }).json()
+    check("60 秒内重复发送被限频", ret["code"] != 0 and "频繁" in ret["msg"], ret["msg"])
+
+    ret = api_client.post("/api/user/login/code/", {
+        "account": "13800000000", "code": "000000" if sms_code != "000000" else "111111",
+    }).json()
+    check("错误验证码被拒绝", ret["code"] != 0, ret["msg"])
+    ret = api_client.post("/api/user/login/code/", {
+        "account": "13800000000", "code": sms_code,
+    }).json()
+    check("验证码登录成功", ret["code"] == 0, ret["msg"])
+    ret = api_client.post("/api/user/login/code/", {
+        "account": "13800000000", "code": sms_code,
+    }).json()
+    check("验证码使用后失效", ret["code"] != 0, ret["msg"])
+
+    ret = api_client.post("/api/user/code/send/", {
+        "account": "demo@shopxo.local", "channel": "email", "scene": "register",
+    }).json()
+    check("邮件验证码发送成功", ret["code"] == 0, ret["msg"])
+    check("邮件日志已写入", EmailLog.objects.filter(email="demo@shopxo.local", status=1).exists())
+
+    ret = api_client.post("/api/user/code/send/", {
+        "account": "13900000009", "channel": "sms", "scene": "register",
+    }).json()
+    reg_code = notify_service.peek_code("sms", "13900000009", "register")
+    ret = api_client.post("/api/user/register/", {
+        "username": "codetest", "pwd": "123456", "pwd_confirm": "123456",
+        "mobile": "13900000009", "code": reg_code,
+    }).json()
+    if ret["code"] != 0 and "已存在" in ret["msg"]:
+        check("带验证码注册（帐号已存在时提示）", True, ret["msg"])
+    else:
+        check("带验证码注册成功", ret["code"] == 0, ret["msg"])
+    check("通知日志页可访问（短信）", admin.get("/admin/notify/?tab=sms").status_code == 200)
+    check("通知日志页可访问（邮件）", admin.get("/admin/notify/?tab=email").status_code == 200)
+
     print("\n" + "=" * 60)
     if FAILS:
         print(f"失败 {len(FAILS)} 项：" + "、".join(FAILS))

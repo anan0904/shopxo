@@ -530,6 +530,9 @@ SETTING_KEYS = [
     ("home_site_close_reason", "关闭原因"),
     ("home_footer_info", "底部版权信息"),
     ("common_shop_tel", "客服电话"),
+    ("common_default_lang", "默认语言（zh-CN / en-US / zh-TW）"),
+    ("common_aftersale_time", "售后申请时限（天）"),
+    ("common_register_need_verify", "注册是否强制验证码（1 是，0 否）"),
 ]
 
 
@@ -603,6 +606,32 @@ def setting(request):
             "value": config_service.get(key, ""),
         })
     return render(request, "admin/setting.html", {"rows": rows, "message": message, "success": success})
+
+
+# --------------------------------------------------------------------------
+# 短信 / 邮件日志
+# --------------------------------------------------------------------------
+@admin_login_required
+def notify_logs(request):
+    from services import notify as notify_service
+
+    tab = request.GET.get("tab", "sms")
+    status = request.GET.get("status", "")
+    keyword = (request.GET.get("keyword") or "").strip()
+    if tab == "email":
+        queryset = notify_service.email_logs(status, keyword)
+    else:
+        tab = "sms"
+        queryset = notify_service.sms_logs(status, keyword)
+    page_data = paginate(queryset, request.GET.get("page", 1), page_size_default())
+    return render(request, "admin/notify_logs.html", {
+        "tab": tab,
+        "rows": page_data["data"],
+        "page_data": page_data,
+        "status": status,
+        "keyword": keyword,
+        "status_text": notify_service.STATUS_TEXT,
+    })
 
 
 # --------------------------------------------------------------------------

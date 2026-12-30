@@ -22,14 +22,44 @@ from services.common import (
 
 def login_view(request):
     referer = request.GET.get("referer") or request.POST.get("referer") or "/user/"
+    login_type = request.POST.get("login_type") or request.GET.get("type") or "pwd"
     if request.method == "POST":
-        ret = user_service.login(request, request.POST.get("accounts", ""), request.POST.get("pwd", ""))
+        if login_type == "code":
+            ret = user_service.login_by_code(
+                request,
+                request.POST.get("account", ""),
+                request.POST.get("code", ""),
+                request.POST.get("channel", ""),
+            )
+            accounts = request.POST.get("account", "")
+        else:
+            ret = user_service.login(request, request.POST.get("accounts", ""), request.POST.get("pwd", ""))
+            accounts = request.POST.get("accounts", "")
         if ret["code"] != 0:
-            return render(request, "login.html", {"error": ret["msg"], "accounts": request.POST.get("accounts", ""), "referer": referer})
+            return render(request, "login.html", {
+                "error": ret["msg"], "accounts": accounts, "referer": referer, "login_type": login_type,
+            })
         return HttpResponseRedirect(referer)
     if current_user(request):
         return HttpResponseRedirect("/user/")
-    return render(request, "login.html", {"referer": referer})
+    return render(request, "login.html", {"referer": referer, "login_type": login_type})
+
+
+def code_send(request):
+    """发送短信/邮件验证码（AJAX 接口，60 秒限频）。"""
+    from services import notify as notify_service
+
+    if request.method != "POST":
+        return json_response({"code": -1, "msg": "请使用 POST 请求", "data": None})
+    channel = request.POST.get("channel", "")
+    account = request.POST.get("account", "")
+    scene = request.POST.get("scene", "register")
+    if not account:
+        account = request.POST.get("mobile", "") or request.POST.get("email", "")
+    if not channel:
+        channel = notify_service.channel_for(account)
+    ret = notify_service.send_code(channel, account, scene)
+    return json_response(ret)
 
 
 def register_view(request):
@@ -42,6 +72,7 @@ def register_view(request):
             request.POST.get("pwd_confirm", ""),
             request.POST.get("mobile", ""),
             request.POST.get("email", ""),
+            request.POST.get("code", ""),
         )
         if ret["code"] != 0:
             return render(request, "register.html", {"error": ret["msg"], "form": request.POST, "referer": referer})

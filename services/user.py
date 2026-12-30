@@ -59,7 +59,8 @@ def login(request, accounts: str, pwd: str) -> dict:
     return ok({"user_id": user.id, "username": user.username or user.nickname}, "登录成功")
 
 
-def register(request, username: str, pwd: str, pwd_confirm: str, mobile: str = "", email: str = "") -> dict:
+def register(request, username: str, pwd: str, pwd_confirm: str, mobile: str = "", email: str = "",
+             code: str = "") -> dict:
     username = (username or "").strip()
     mobile = (mobile or "").strip()
     email = (email or "").strip()
@@ -77,6 +78,21 @@ def register(request, username: str, pwd: str, pwd_confirm: str, mobile: str = "
         return fail("手机号码已存在")
     if email and User.objects.filter(email=email).exists():
         return fail("邮箱已存在")
+
+    # 验证码：后台开启强制校验，或用户主动填写时校验
+    from services import notify as notify_service
+
+    need_code = notify_service.register_need_code()
+    if code:
+        channel = notify_service.CHANNEL_SMS if mobile else notify_service.CHANNEL_EMAIL
+        account = mobile or email
+        if not account:
+            return fail("请先填写手机号或邮箱再获取验证码")
+        ret = notify_service.check_code(channel, account, "register", code)
+        if ret["code"] != 0:
+            return ret
+    elif need_code:
+        return fail("请填写短信/邮箱验证码")
 
     salt = random_salt()
     user = User.objects.create(
@@ -99,6 +115,33 @@ def register(request, username: str, pwd: str, pwd_confirm: str, mobile: str = "
 def logout(request) -> None:
     request.session.pop("user_id", None)
     request.session.modified = True
+
+
+def login_by_code(request, account: str, code: str, channel: str = "", scene: str = "login") -> dict:
+    """验证码登录：支持手机号（短信）与邮箱（邮件）两种渠道。"""
+    from services import notify as notify_service
+
+    account = (account or "").strip()
+    if not account:
+        return fail("请填写手机号或邮箱")
+    channel = channel or notify_service.channel_for(account)
+    ret = notify_service.check_code(channel, account, scene, code)
+    if ret["code"] != 0:
+        return ret
+
+    user = User.objects.filter(mobile=account, is_delete_time=0).first() or \
+        User.objects.filter(email=account, is_delete_time=0).first()
+    if not user:
+        return fail("帐号不存在，请先注册")
+    check = user_status_check(user)
+    if check["code"] != 0:
+        return check
+
+    user.upd_time = now_ts()
+    user.save(update_fields=["upd_time"])
+    request.session["user_id"] = user.id
+    request.session.modified = True
+    return ok({"user_id": user.id, "username": user.username or user.nickname}, "登录成功")
 
 
 def profile_update(user: User, data: dict) -> dict:

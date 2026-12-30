@@ -389,6 +389,33 @@ def user_login(request):
 
 @csrf_exempt
 @require_POST
+def user_login_code(request):
+    """验证码登录接口：account 为手机号或邮箱，code 为验证码。"""
+    params = _params(request)
+    ret = user_service.login_by_code(
+        request,
+        params.get("account", "") or params.get("mobile", "") or params.get("email", ""),
+        params.get("code", ""),
+        params.get("channel", ""),
+        params.get("scene", "login") or "login",
+    )
+    return json_response(ret)
+
+
+@csrf_exempt
+def user_code_send(request):
+    """发送验证码接口：channel=sms|email，scene=register|login|reset|bind。"""
+    from services import notify as notify_service
+
+    params = _params(request)
+    account = params.get("account", "") or params.get("mobile", "") or params.get("email", "")
+    channel = params.get("channel", "") or notify_service.channel_for(account)
+    ret = notify_service.send_code(channel, account, params.get("scene", "register") or "register")
+    return json_response(ret)
+
+
+@csrf_exempt
+@require_POST
 def user_register(request):
     params = _params(request)
     ret = user_service.register(
@@ -398,6 +425,7 @@ def user_register(request):
         params.get("pwd_confirm", "") or params.get("password_confirm", ""),
         params.get("mobile", ""),
         params.get("email", ""),
+        params.get("code", ""),
     )
     return json_response(ret)
 

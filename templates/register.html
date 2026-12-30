@@ -21,14 +21,47 @@
         </div>
         <div class="form-row">
             <label>手机号（选填）</label>
-            <input type="text" name="mobile" value="{{ form.mobile|default:'' }}">
+            <input type="text" name="mobile" value="{{ form.mobile|default:'' }}" id="reg-mobile">
         </div>
         <div class="form-row">
             <label>邮箱（选填）</label>
-            <input type="email" name="email" value="{{ form.email|default:'' }}">
+            <input type="email" name="email" value="{{ form.email|default:'' }}" id="reg-email">
+        </div>
+        <div class="form-row">
+            <label>验证码（选填，填写手机号/邮箱后获取）</label>
+            <div style="display:flex;gap:8px">
+                <input type="text" name="code" maxlength="6" placeholder="6 位验证码" style="flex:1">
+                <button class="btn" type="button" id="send-code" data-scene="register">获取验证码</button>
+            </div>
         </div>
         <button class="btn btn-primary btn-block" type="submit">注册</button>
     </form>
     <p class="muted text-center mt-16" style="font-size:13px">已有帐号？<a href="/user/login/">去登录</a></p>
 </div>
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+    const btn = document.getElementById('send-code');
+    btn.addEventListener('click', function () {
+        const mobile = document.getElementById('reg-mobile').value.trim();
+        const email = document.getElementById('reg-email').value.trim();
+        const account = mobile || email;
+        if (!account) { alert('请先填写手机号或邮箱'); return; }
+        btn.disabled = true;
+        shopxoRequest('/user/code/send/', {
+            account: account, channel: mobile ? 'sms' : 'email', scene: btn.dataset.scene
+        }).then(function (ret) {
+            alert(ret.msg + (ret.code === 0 ? '（调试模式下验证码见服务端控制台）' : ''));
+            if (ret.code !== 0) { btn.disabled = false; return; }
+            let left = ret.data && ret.data.interval ? ret.data.interval : 60;
+            const timer = setInterval(function () {
+                left -= 1;
+                btn.textContent = left + ' 秒后重发';
+                if (left <= 0) { clearInterval(timer); btn.disabled = false; btn.textContent = '获取验证码'; }
+            }, 1000);
+        });
+    });
+})();
+</script>
 {% endblock %}
