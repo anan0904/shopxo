@@ -609,6 +609,13 @@ def main() -> int:
         ret = anon_api.post(url, payload).json()
         check(f"匿名写接口被拒绝：{url}", ret["code"] == -100, str(ret.get("msg")))
 
+    print("\n== 9.1.1 API CSRF 拦截状态码 ==")
+    csrf_client = Client(enforce_csrf_checks=True)
+    csrf_client.get("/api/user/login/")
+    resp = csrf_client.post("/api/cart/save/", {"goods_id": goods.id, "stock": 1})
+    check("API CSRF 拦截返回 403", resp.status_code == 403, f"status={resp.status_code}")
+    check("API CSRF 拦截返回提示", resp.json().get("code") == -101, resp.content.decode()[:60])
+
     print("\n== 9.2 登录安全与查询性能 ==")
     from django.core.cache import cache
     from django.db import connection

@@ -102,7 +102,8 @@ def csrf_failure(request, reason=""):
     if request.path.startswith("/api/"):
         from services.common import fail, json_response
 
-        return json_response(fail("CSRF 校验失败，请刷新页面后重试", -101))
+        # 语义上必须是 403，前端据此提示刷新页面，避免被当成成功响应
+        return json_response(fail("CSRF 校验失败，请刷新页面后重试", -101), status=403)
     return HttpResponse("CSRF 校验失败，请返回上一页刷新后重试", status=403)
 
 
