@@ -133,11 +133,28 @@ def order_pay(request, order_ids=""):
     })
 
 
-def pay_gateway(request, log_no):
-    """收银台页面：模拟支付、线下支付以及真实渠道未配置时的回退收银台。"""
+def _pay_log_for_user(request, log_no):
+    """按 log_no 取支付单并校验归属。
+
+    返回 (pay_log, error)：error 为 "not_found" 表示支付单不存在，
+    "forbidden" 表示未登录或非本人支付单，避免匿名/他人读取支付信息与二维码。
+    """
     pay_log = PayLog.objects.filter(log_no=log_no).first()
     if not pay_log:
-        return render(request, "error.html", {"message": "支付单不存在"})
+        return None, "not_found"
+    user = current_user(request)
+    if user is None or int(user.id) != int(pay_log.user_id):
+        return None, "forbidden"
+    return pay_log, ""
+
+
+def pay_gateway(request, log_no):
+    """收银台页面：模拟支付、线下支付以及真实渠道未配置时的回退收银台。"""
+    pay_log, error = _pay_log_for_user(request, log_no)
+    if error == "not_found":
+        return render(request, "error.html", {"message": "支付单不存在"}, status=404)
+    if error:
+        return render(request, "error.html", {"message": "无权查看该支付单"}, status=403)
     return render(request, "pay_gateway.html", {
         "pay_log": pay_log,
         "hint": pay_service.channel_hint(pay_log.payment),
@@ -177,9 +194,11 @@ def pay_notify(request, payment):
 
 def pay_wechat(request, log_no):
     """微信支付扫码页：展示 code_url 二维码，支付结果由异步通知处理。"""
-    pay_log = PayLog.objects.filter(log_no=log_no).first()
-    if not pay_log:
-        return render(request, "error.html", {"message": "支付单不存在"})
+    pay_log, error = _pay_log_for_user(request, log_no)
+    if error == "not_found":
+        return render(request, "error.html", {"message": "支付单不存在"}, status=404)
+    if error:
+        return render(request, "error.html", {"message": "无权查看该支付单"}, status=403)
     code_url = ""
     try:
         code_url = (json.loads(pay_log.request_params or "{}") or {}).get("code_url", "")
@@ -190,9 +209,11 @@ def pay_wechat(request, log_no):
 
 def pay_qrcode(request, log_no):
     """生成支付二维码图片（本地生成，不依赖外部服务）。"""
-    pay_log = PayLog.objects.filter(log_no=log_no).first()
-    if not pay_log:
+    pay_log, error = _pay_log_for_user(request, log_no)
+    if error == "not_found":
         return HttpResponse(status=404)
+    if error:
+        return HttpResponse(status=403)
     try:
         code_url = (json.loads(pay_log.request_params or "{}") or {}).get("code_url", "")
     except (TypeError, ValueError):

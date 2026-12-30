@@ -174,6 +174,10 @@ def main() -> int:
     pay_log = PayLog.objects.filter(user_id=user.id).order_by("-id").first()
     check("支付日志已创建", pay_log is not None and pay_log.status == 0)
     check("收银台页面可访问", client.get(f"/pay/gateway/{pay_log.log_no}/").status_code == 200)
+    anon_pay = Client()
+    check("匿名不可读取收银台", anon_pay.get(f"/pay/gateway/{pay_log.log_no}/").status_code == 403)
+    check("匿名不可读取微信扫码页", anon_pay.get(f"/pay/wechat/{pay_log.log_no}/").status_code == 403)
+    check("匿名不可读取支付二维码", anon_pay.get(f"/pay/qrcode/{pay_log.log_no}/").status_code == 403)
 
     resp = client.post(f"/pay/notify/{payment.payment}/", {
         "log_no": pay_log.log_no,
@@ -217,6 +221,8 @@ def main() -> int:
         other.post(f"/pay/notify/{payment.payment}/", {"log_no": sec_log_no}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         order_sec.refresh_from_db()
         check("他人支付单不可被回调支付", order_sec.pay_status == 0, f"pay_status={order_sec.pay_status}")
+        check("他人不可读取收银台", other.get(f"/pay/gateway/{sec_log_no}/").status_code == 403)
+        check("他人不可读取微信扫码页", other.get(f"/pay/wechat/{sec_log_no}/").status_code == 403)
 
     resp = client.post(f"/pay/notify/{payment.payment}/", {"log_no": sec_log_no},
                        HTTP_X_REQUESTED_WITH="XMLHttpRequest")
