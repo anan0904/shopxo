@@ -65,7 +65,8 @@ python manage.py collectstatic --noinput
 | --- | --- |
 | 支付回调 | `/pay/notify/<channel>/` 与 `/api/pay/notify/<channel>/` 同一套校验：支付宝 RSA2 验签、微信平台证书验签（时间戳 5 分钟内、商户号/应用号匹配、AES-GCM 解密并校验金额）；模拟支付校验会话用户与支付单归属；重复回调幂等、已关闭支付单拒绝。**真实渠道未配置（含微信平台证书/公钥缺失）时一律拒收回调**，仅本站收银台带 `mock=1` 的模拟回调可用 |
 | 接口鉴权 | 业务写接口需登录会话 + CSRF Token（表单 `csrfmiddlewaretoken` 或请求头 `X-CSRFToken`）；仅支付回调、登录/注册/验证码发送保留 CSRF 豁免 |
-| 登录限速 | 同一「帐号 + IP」连续失败 5 次锁定 10 分钟（前台、后台、验证码登录均生效）；`services/security.py` |
+| 登录限速 | 同一「帐号 + IP」连续失败 5 次锁定 10 分钟（前台、后台、验证码登录均生效）；`services/security.py`。客户端 IP 默认只取 `REMOTE_ADDR`，仅当 `REMOTE_ADDR` 命中 `SHOPXO_TRUSTED_PROXIES`（可信反向代理）时才读取 `X-Forwarded-For`，防止伪造 XFF 绕过限速 |
+| 短信调试 | console 调试模式仅 `DEBUG=1` 或显式开启（`SHOPXO_SMS_DEBUG=1` / 后台 `common_sms_console_allow=1`）时可用，生产默认拒绝；`sxo_sms_log` 中验证码一律脱敏（如 `1***6`） |
 | 跳转安全 | 登录/注册回跳参数只接受站内相对路径，拦截 `//evil.com`、`http://...` 等开放重定向 |
 | XSS | 商品规格数据通过 `json_script` 输出，不再拼接进 HTML 属性 |
 | 库存一致 | 下单条件更新预占库存，支付/发货不重复扣减，取消/关闭/全额退款按库存日志回滚 |
@@ -237,7 +238,9 @@ python manage.py order_auto_close --dry-run   # 只查看将被关闭的订单
 
 - 发送接口：`POST /user/code/send/` 与 `POST /api/user/code/send/`，参数 `account`、`channel`（sms/email）、`scene`（register/login/reset/bind）。
 - 规则：6 位数字、同一帐号同一场景 60 秒内只能发送一次、5 分钟有效、最多校验 5 次，校验成功立即失效。
-- 渠道：默认「调试模式」把验证码打印到服务端控制台（同时写入 `sxo_sms_log` / `sxo_email_log`）；
+- 渠道：默认「调试模式」把验证码打印到服务端控制台（日志中验证码脱敏，不落明文）。
+  调试模式在生产（`SHOPXO_DEBUG=0`）下**默认拒绝发送**，必须显式开启 `SHOPXO_SMS_DEBUG=1`
+  或后台配置 `common_sms_console_allow=1` 才可用；
   启用「短信通知」插件并选择 `aliyun` 可走阿里云短信（HMAC-SHA1 签名），启用「邮件通知」插件并填写 SMTP 后走真实发信。
 - 登录：`/user/login/?type=code` 验证码登录，接口 `POST /api/user/login/code/`；注册页可填验证码，
   强制校验由 `common_register_need_verify` 控制。

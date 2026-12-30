@@ -120,7 +120,8 @@ BUILTIN_PLUGINS = [
         "is_enable": 0,
         "config": [
             {"key": "platform", "name": "短信平台", "type": "select", "options": ["console", "aliyun"],
-             "value": "console", "required": True, "desc": "console 为调试模式，验证码打印到服务端控制台"},
+             "value": "console", "required": True,
+             "desc": "console 为调试模式（验证码输出到控制台，生产默认禁用，需显式开关且日志脱敏）"},
             {"key": "access_key_id", "name": "AccessKeyId", "type": "text", "required": False,
              "desc": "阿里云短信平台为必填"},
             {"key": "access_key_secret", "name": "AccessKeySecret", "type": "password", "required": False},

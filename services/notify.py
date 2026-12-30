@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import random
 import smtplib
 import time
@@ -25,6 +26,7 @@ from email.header import Header
 from email.mime.text import MIMEText
 from email.utils import formataddr
 
+from django.conf import settings
 from django.core.cache import cache
 
 from apps.core.models import EmailLog, SmsLog
@@ -116,6 +118,29 @@ def _mask(account: str) -> str:
     return account
 
 
+def mask_code(code: str) -> str:
+    """验证码脱敏：保留首尾各一位，用于日志展示，避免明文落库。"""
+    text = str(code or "")
+    if len(text) <= 2:
+        return "*" * len(text)
+    return f"{text[0]}{'*' * (len(text) - 2)}{text[-1]}"
+
+
+def console_mode_allowed() -> bool:
+    """调试（console）模式是否允许：验证码会被打印到服务端控制台。
+
+    DEBUG 下默认允许；生产（DEBUG=0）必须显式开启：
+        - 环境变量 SHOPXO_SMS_DEBUG=1，或
+        - 后台配置 common_sms_console_allow=1
+    否则发送直接失败，避免线上把验证码打到 stdout。
+    """
+    if getattr(settings, "DEBUG", False):
+        return True
+    if str(os.environ.get("SHOPXO_SMS_DEBUG", "")).strip() in ("1", "true", "on", "yes"):
+        return True
+    return str(config_service.get("common_sms_console_allow", "0")).strip() in ("1", "true", "on", "yes")
+
+
 # --------------------------------------------------------------------------
 # 短信
 # --------------------------------------------------------------------------
@@ -126,32 +151,39 @@ def sms_config() -> dict:
 
 
 def send_sms(mobile: str, code: str, scene: str = "register") -> dict:
-    """发送短信验证码，返回 {code,msg,data}；失败时写入 sxo_sms_log.reason。"""
+    """发送短信验证码，返回 {code,msg,data}；失败时写入 sxo_sms_log.reason。
+
+    日志中的验证码一律脱敏，避免明文验证码落库；调试模式在生产默认被拒绝。
+    """
     config = sms_config()
     platform = (config.get("platform") or "console").strip()
     template = SCENE_TEXT[CHANNEL_SMS].get(scene, "验证码")
     content = f"【{config.get('sign_name') or 'ShopXO'}】您的{template}为 {code}，{CODE_EXPIRE // 60} 分钟内有效。"
+    masked_content = content.replace(code, mask_code(code)) if code else content
     start = time.time()
     row = SmsLog.objects.create(
         platform=platform, status=0, mobile=mobile, sign_name=config.get("sign_name", ""),
         template_value=config.get("template_code", "") or template,
-        template_var=json.dumps({"code": code}, ensure_ascii=False),
+        template_var=json.dumps({"code": mask_code(code), "masked": True}, ensure_ascii=False),
         request_url="", request_params="", response_data="",
         add_time=now_ts(), upd_time=now_ts(),
     )
 
     if platform == "aliyun":
         ok_send, reason, response = _aliyun_send(config, mobile, code)
+    elif not console_mode_allowed():
+        logger.warning("短信调试模式已被拒绝：生产环境未显式开启调试开关，手机号 %s", _mask(mobile))
+        ok_send, reason, response = False, "生产环境禁止短信调试模式，请配置短信平台或显式开启调试开关", ""
     else:
         logger.info("【短信验证码-调试模式】手机号 %s，内容：%s", _mask(mobile), content)
         print(f"[SMS] {mobile} -> {content}", flush=True)
-        ok_send, reason, response = True, "", json.dumps({"mode": "console", "content": content},
+        ok_send, reason, response = True, "", json.dumps({"mode": "console", "content": masked_content},
                                                           ensure_ascii=False)
 
     row.status = 1 if ok_send else 2
     row.reason = reason or ""
     row.response_data = response or ""
-    row.request_params = json.dumps({"scene": scene, "content": content}, ensure_ascii=False)
+    row.request_params = json.dumps({"scene": scene, "content": masked_content}, ensure_ascii=False)
     row.tsc = int(time.time() - start)
     row.upd_time = now_ts()
     row.save()

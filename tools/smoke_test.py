@@ -924,6 +924,30 @@ def main() -> int:
     sms_code = notify_service.peek_code("sms", "13800000000", "login")
     check("验证码为 6 位数字", len(sms_code) == 6 and sms_code.isdigit(), sms_code)
     check("短信日志已写入", SmsLog.objects.filter(mobile="13800000000", status=1).exists())
+    sms_row = SmsLog.objects.filter(mobile="13800000000", status=1).order_by("-id").first()
+    check("短信日志验证码脱敏",
+          sms_row is not None
+          and sms_code not in sms_row.template_var
+          and sms_code not in sms_row.request_params
+          and sms_code not in sms_row.response_data,
+          (sms_row.template_var if sms_row else "")[:60])
+
+    from unittest import mock as mock_lib
+
+    from django.test import override_settings
+
+    blocked_mobile = "13700000001"
+    with override_settings(DEBUG=False), \
+            mock_lib.patch.object(notify_service.config_service, "get", return_value="0"), \
+            mock_lib.patch.dict(os.environ, {"SHOPXO_SMS_DEBUG": ""}):
+        blocked = notify_service.send_sms(blocked_mobile, "654321", "login")
+    check("生产环境拒绝短信调试模式", blocked["code"] != 0 and "调试模式" in blocked["msg"], blocked["msg"])
+    blocked_row = SmsLog.objects.filter(mobile=blocked_mobile).order_by("-id").first()
+    check("被拒绝的调试短信不落明文验证码",
+          blocked_row is not None and blocked_row.status == 2
+          and "654321" not in blocked_row.request_params
+          and "654321" not in blocked_row.template_var,
+          f"status={getattr(blocked_row, 'status', None)}")
 
     ret = api_client.post("/api/user/code/send/", {
         "account": "13800000000", "channel": "sms", "scene": "login",
