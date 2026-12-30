@@ -312,14 +312,18 @@ def main() -> int:
     check("插件市场可访问", admin.get("/admin/plugin/").status_code == 200)
     check("插件配置页可访问", admin.get("/admin/plugin/config/alipay/").status_code == 200)
     check("内置插件已落库", Plugins.objects.filter(plugins="alipay").exists())
-    codes = [p.payment for p in pay_service.available_payments()]
-    check("支付方式来自插件注册表", "MockPay" in codes, ",".join(codes))
-    plugin_service.enable("alipay", False)
-    codes = [p.payment for p in pay_service.available_payments()]
-    check("停用支付宝插件后前台隐藏该渠道", "Alipay" not in codes, ",".join(codes))
-    plugin_service.enable("alipay", True)
-    codes = [p.payment for p in pay_service.available_payments()]
-    check("启用后渠道恢复", "Alipay" in codes, ",".join(codes))
+    config_service.set_value("common_pay_mock_fallback_allow", "1")
+    try:
+        codes = [p.payment for p in pay_service.available_payments()]
+        check("支付方式来自插件注册表", "MockPay" in codes, ",".join(codes))
+        plugin_service.enable("alipay", False)
+        codes = [p.payment for p in pay_service.available_payments()]
+        check("停用支付宝插件后前台隐藏该渠道", "Alipay" not in codes, ",".join(codes))
+        plugin_service.enable("alipay", True)
+        codes = [p.payment for p in pay_service.available_payments()]
+        check("启用后渠道恢复", "Alipay" in codes, ",".join(codes))
+    finally:
+        config_service.set_value("common_pay_mock_fallback_allow", "0")
 
     print("\n== 7.2 多语言维护 ==")
     check("多语言维护页可访问", admin.get("/admin/i18n/").status_code == 200)
@@ -819,8 +823,8 @@ def main() -> int:
             add_time=now, upd_time=now,
         )
 
-    # 渠道未配置时仍回退模拟支付
-    check("支付宝未配置时回退模拟支付", "回退模拟支付" in pay_service.channel_hint("Alipay"))
+    # 渠道未配置时收银台不可用（默认不允许回退模拟支付）
+    check("支付宝未配置时收银台不可用", "暂不可用" in pay_service.channel_hint("Alipay"))
 
     merchant_private, _merchant_public = gen_keypair()   # 商户/应用私钥
     alipay_private, alipay_public = gen_keypair()        # 模拟支付宝平台密钥
@@ -969,31 +973,55 @@ def main() -> int:
     plugin_service.save_config("weixin", {"app_id": "", "mch_id": "", "merchant_serial_no": "",
                                           "merchant_private_key": "", "api_v3_key": "",
                                           "platform_public_key": "", "notify_url": ""})
-    check("清空密钥后恢复模拟支付", "回退模拟支付" in pay_service.channel_hint("WeChat"))
+    check("清空密钥后渠道变为不可用", "暂不可用" in pay_service.channel_hint("WeChat"))
 
     print("\n== 10.1 未配置渠道回调安全 ==")
     ret = pay_service.pay_notify("Alipay", {"app_id": "1", "out_trade_no": "x", "sign": "x"})
     check("支付宝未配置拒绝回调", ret["code"] != 0 and "未配置" in ret["msg"], ret["msg"])
     ret = pay_service.pay_notify("WeChat", {"_body": "{}", "_headers": {}})
     check("微信未配置拒绝回调", ret["code"] != 0 and "未配置" in ret["msg"], ret["msg"])
+    ret = pay_service.pay_notify("Alipay", {"mock": "1", "log_no": "x"})
+    check("未开启调试开关时模拟回调被拒绝", ret["code"] != 0 and "未配置" in ret["msg"], ret["msg"])
 
-    order_mock = make_order("MOCKBACK")
-    mock_log = order_service.order_pay_log_create(user, [order_mock], alipay_payment, "pc")
-    resp = client.post("/pay/notify/Alipay/", {
-        "mock": "1", "log_no": mock_log["data"]["log_no"],
-    }, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
-    order_mock.refresh_from_db()
-    check("回退模拟回调仍可完成支付",
-          resp.json()["code"] == 0 and order_mock.pay_status == 1,
-          f"code={resp.json()['code']}, pay_status={order_mock.pay_status}")
-    anon_mock = Client()
-    order_mock2 = make_order("MOCKBACK2")
-    mock_log2 = order_service.order_pay_log_create(user, [order_mock2], alipay_payment, "pc")
-    ret = anon_mock.post("/pay/notify/Alipay/", {
-        "mock": "1", "log_no": mock_log2["data"]["log_no"],
-    }, HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()
-    order_mock2.refresh_from_db()
-    check("匿名模拟回调被拒绝", ret["code"] != 0 and order_mock2.pay_status == 0, ret["msg"])
+    config_service.set_value("common_pay_mock_fallback_allow", "1")
+    try:
+        order_mock = make_order("MOCKBACK")
+        ret = pay_service.pay_begin(user, [order_mock.id], alipay_payment.id, "pc")
+        check("显式开启调试开关后允许回退模拟支付",
+              ret["code"] == 0 and ret["data"].get("fallback") is True, ret.get("msg", ""))
+        resp = client.post("/pay/notify/Alipay/", {
+            "mock": "1", "log_no": ret["data"]["log_no"],
+        }, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        order_mock.refresh_from_db()
+        check("调试模式下模拟回调可完成支付",
+              resp.json()["code"] == 0 and order_mock.pay_status == 1,
+              f"code={resp.json()['code']}, pay_status={order_mock.pay_status}")
+        anon_mock = Client()
+        order_mock2 = make_order("MOCKBACK2")
+        mock_log2 = order_service.order_pay_log_create(user, [order_mock2], alipay_payment, "pc")
+        ret = anon_mock.post("/pay/notify/Alipay/", {
+            "mock": "1", "log_no": mock_log2["data"]["log_no"],
+        }, HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()
+        order_mock2.refresh_from_db()
+        check("匿名模拟回调被拒绝", ret["code"] != 0 and order_mock2.pay_status == 0, ret["msg"])
+    finally:
+        config_service.set_value("common_pay_mock_fallback_allow", "0")
+
+    print("\n== 10.2 真实渠道配置不完整时收银台禁用 ==")
+    check("未开启调试开关时提示渠道不可用", "暂不可用" in pay_service.channel_hint("Alipay"),
+          pay_service.channel_hint("Alipay"))
+    codes = [p.payment for p in pay_service.available_payments()]
+    check("未配置的真实渠道不出现在收银台", "Alipay" not in codes and "WeChat" not in codes,
+          ",".join(codes))
+    pay_log_before = PayLog.objects.count()
+    order_blocked = make_order("N03BLOCK")
+    ret = pay_service.pay_begin(user, [order_blocked.id], alipay_payment.id, "pc")
+    check("选择未配置真实渠道下单被拒绝", ret["code"] != 0 and "不可用" in ret["msg"], ret["msg"])
+    check("被拒绝时不生成支付日志", PayLog.objects.count() == pay_log_before,
+          f"{pay_log_before} -> {PayLog.objects.count()}")
+    channels = pay_service.check_channels()
+    check("启动自检输出未配置渠道告警", any("Alipay" in item for item in channels),
+          "; ".join(channels)[:80])
 
     print("\n== 11. 短信 / 邮件验证码 ==")
     from apps.core.models import EmailLog, SmsLog

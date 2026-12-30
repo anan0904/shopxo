@@ -6,19 +6,27 @@
     2. 渠道实现继承 BaseGateway，通过 register_gateway() 注册到注册表；
     3. 业务层只依赖 pay_begin() / pay_notify()，不感知具体渠道。
 
-真实渠道（支付宝 / 微信支付）在密钥未配置时自动回退为「模拟支付」，
-保证演示环境可以完整跑通下单 -> 支付 -> 回调链路，同时在页面上给出提示。
+真实渠道（支付宝 / 微信支付）配置不完整时，收银台默认**不可用并报错**，不会静默回退模拟支付；
+仅当显式开启调试开关（`SHOPXO_PAY_MOCK_FALLBACK=1` 或后台 `common_pay_mock_fallback_allow=1`）
+时才回退为「模拟支付」，便于本地联调。
 """
 from __future__ import annotations
 
 import json
+import logging
+import os
 
 from django.db import transaction
 
 from apps.order.models import Order, PayLog, PayLogValue, Payment
+from services import config as config_service
 from services import order as order_service
 from services import plugins as plugin_service
 from services.common import fail, now_ts, ok, safe_int
+
+logger = logging.getLogger("shopxo.pay")
+
+MOCK_FALLBACK_CONFIG = "common_pay_mock_fallback_allow"
 
 # 渠道标识 -> 网关实现类（由各渠道模块注册）
 _REGISTRY: dict[str, type["BaseGateway"]] = {}
@@ -223,12 +231,24 @@ def load_channels() -> None:
 # --------------------------------------------------------------------------
 # 渠道解析
 # --------------------------------------------------------------------------
+def mock_fallback_allowed() -> bool:
+    """未配置的真实渠道是否允许回退模拟支付（仅显式调试开关）。"""
+    env = str(os.environ.get("SHOPXO_PAY_MOCK_FALLBACK", "")).strip().lower()
+    if env in ("1", "true", "on", "yes"):
+        return True
+    return str(config_service.get(MOCK_FALLBACK_CONFIG, "0")).strip().lower() in ("1", "true", "on", "yes")
+
+
 def _resolve(code: str, base_url: str = "") -> dict:
-    """解析支付渠道：返回 {gateway, configured, hint}。"""
+    """解析支付渠道：返回 {gateway, configured, available, hint}。
+
+    available=False 表示真实渠道配置不完整且未开启调试开关：收银台不可用、下单会被拒绝。
+    """
     load_channels()
     gateway_cls = _REGISTRY.get(str(code))
     if gateway_cls is None:
-        return {"gateway": MockGateway(), "configured": True, "hint": "未知支付渠道，已使用模拟支付"}
+        return {"gateway": MockGateway(), "configured": True, "available": True,
+                "hint": "未知支付渠道，已使用模拟支付"}
     # 支付方式标识（Alipay）与插件标识（alipay）不同，需要先映射
     plugin_code = plugin_service.plugin_code_for_payment(code) or str(code).lower()
     config = plugin_service.config(plugin_code)
@@ -236,12 +256,28 @@ def _resolve(code: str, base_url: str = "") -> dict:
         config["_base_url"] = base_url
     if not gateway_cls.is_configured(config):
         missing = plugin_service.missing_fields(plugin_code)
-        hint = f"{gateway_cls.name}未配置"
+        hint = f"{gateway_cls.name or code}渠道未配置"
         if missing:
             hint += f"（缺少：{'、'.join(missing)}）"
-        hint += "，已回退模拟支付"
-        return {"gateway": MockGateway(), "configured": False, "hint": hint}
-    return {"gateway": gateway_cls(config), "configured": True, "hint": ""}
+        if is_real_channel(code) and not mock_fallback_allowed():
+            logger.warning("支付渠道 %s 配置不完整，收银台已禁用：%s", code, hint)
+            return {"gateway": None, "configured": False, "available": False,
+                    "hint": hint + "，暂不可用，请联系管理员"}
+        hint += "，已回退模拟支付（调试模式）"
+        return {"gateway": MockGateway(), "configured": False, "available": True, "hint": hint}
+    return {"gateway": gateway_cls(config), "configured": True, "available": True, "hint": ""}
+
+
+def check_channels() -> list:
+    """启动自检：真实渠道已启用但配置不完整时输出告警日志（不阻断启动）。"""
+    problems = []
+    for payment in Payment.objects.filter(is_enable=1):
+        resolved = _resolve(payment.payment)
+        if not resolved.get("available", True):
+            message = f"支付渠道 {payment.payment}（{payment.name}）配置不完整：{resolved['hint']}"
+            logger.warning(message)
+            problems.append(message)
+    return problems
 
 
 def gateway_for(payment: Payment) -> BaseGateway:
@@ -271,6 +307,8 @@ def available_payments() -> list:
         if item and not plugin_service.is_enabled(item["plugins"]):
             continue
         resolved = _resolve(payment.payment)
+        if not resolved.get("available", True):
+            continue
         payment.configured = resolved["configured"]
         payment.hint = resolved["hint"]
         result.append(payment)
@@ -299,6 +337,9 @@ def pay_begin(user, order_ids, payment_id: int, client_type: str = "pc",
         return fail("支付方式不存在")
 
     resolved = _resolve(payment.payment, base_url=base_url)
+    if not resolved.get("available", True):
+        # 真实渠道配置不完整且未开启调试开关：直接报错，不生成支付日志
+        return fail(resolved["hint"])
     ret = order_service.order_pay_log_create(user, orders, payment, client_type)
     if ret["code"] != 0:
         return ret
@@ -351,8 +392,8 @@ def pay_notify(payment_code: str, params: dict) -> dict:
     if gateway_cls.is_configured(config):
         return gateway_cls(config).notify(params)
     if is_real_channel(code):
-        # 未配置的真实渠道默认拒收回调；仅允许本站收银台的模拟回调（mock=1）
-        if str(params.get("mock", "")) == "1":
+        # 未配置的真实渠道默认拒收回调；仅显式开启调试开关时允许本站收银台的模拟回调（mock=1）
+        if str(params.get("mock", "")) == "1" and mock_fallback_allowed():
             return MockGateway(config).notify(params)
         return fail(f"{gateway_cls.name or code}渠道未配置，已拒绝回调")
     return MockGateway(config).notify(params)

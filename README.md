@@ -65,6 +65,7 @@ python manage.py collectstatic --noinput
 | --- | --- |
 | 支付回调 | `/pay/notify/<channel>/` 与 `/api/pay/notify/<channel>/` 同一套校验：支付宝 RSA2 验签、微信平台证书验签（时间戳 5 分钟内、商户号/应用号匹配、AES-GCM 解密并校验金额）；模拟支付校验会话用户与支付单归属；重复回调幂等、已关闭支付单拒绝。**真实渠道未配置（含微信平台证书/公钥缺失）时一律拒收回调**，仅本站收银台带 `mock=1` 的模拟回调可用 |
 | 接口鉴权 | 业务写接口需登录会话 + CSRF Token（表单 `csrfmiddlewaretoken` 或请求头 `X-CSRFToken`）；仅支付回调、登录/注册/验证码发送保留 CSRF 豁免。纯 API 客户端（APP/小程序）通过 `GET /api/csrf/` 获取 Token，缺少 Token 返回 403 + `code=-101` |
+| 支付渠道 | 真实渠道（支付宝/微信）配置不完整时默认**收银台不可用并报错**，不静默回退模拟支付；仅显式调试开关 `common_pay_mock_fallback_allow=1` / `SHOPXO_PAY_MOCK_FALLBACK=1` 可回退，且启动时输出渠道告警日志 |
 | 支付页面 | `/pay/gateway`、`/pay/wechat`、`/pay/qrcode/<log_no>/` 均校验支付单归属，未登录或非本人支付单返回 403，匿名无法读取支付信息与 `code_url` 二维码 |
 | 登录限速 | 同一「帐号 + IP」连续失败 5 次锁定 10 分钟（前台、后台、验证码登录均生效）；`services/security.py`。客户端 IP 默认只取 `REMOTE_ADDR`，仅当 `REMOTE_ADDR` 命中 `SHOPXO_TRUSTED_PROXIES`（可信反向代理）时才读取 `X-Forwarded-For`，防止伪造 XFF 绕过限速 |
 | 短信调试 | console 调试模式仅 `DEBUG=1` 或显式开启（`SHOPXO_SMS_DEBUG=1` / 后台 `common_sms_console_allow=1`）时可用，生产默认拒绝；`sxo_sms_log` 中验证码一律脱敏（如 `1***6`） |
@@ -209,7 +210,10 @@ python manage.py order_auto_close --dry-run   # 只查看将被关闭的订单
 | 支付宝 | `app_id`、`merchant_private_key`、`alipay_public_key`、可选 `gateway`/`notify_url` | 电脑网站支付 `alipay.trade.page.pay`，RSA2 签名；回调验签 + APPID/金额校验 |
 | 微信支付 | `app_id`、`mch_id`、`merchant_serial_no`、`merchant_private_key`、`api_v3_key`、`platform_public_key`、可选 `notify_url` | APIv3 Native 扫码下单；回调平台证书验签 + AES-256-GCM 解密；`/pay/wechat/<log_no>/` 展示二维码。平台证书缺失时渠道视为未配置、回调一律拒收 |
 
-- **未配置密钥时自动回退模拟支付**，并在收银台/订单支付页提示「未配置，已回退模拟支付」，保证演示环境可完整跑通。
+- **未配置密钥时默认不提供该渠道**：已选择支付宝/微信但配置不完整时，收银台不再展示该渠道，
+  直接调用会返回「渠道未配置，暂不可用」且不生成支付日志（不会静默回退模拟支付）。
+  仅显式开启调试开关（后台 `common_pay_mock_fallback_allow=1` 或 `SHOPXO_PAY_MOCK_FALLBACK=1`）时才回退模拟支付用于联调；
+  启动时 `CoreConfig.ready()` 会调用 `pay_service.check_channels()` 对配置不完整的已启用渠道输出告警日志。
 - 回调地址：`/pay/notify/Alipay/`、`/pay/notify/WeChat/`（已 `csrf_exempt`，按渠道要求返回 `success` / `{"code":"SUCCESS"}`）。
 - `smoke_test.py` 会用本地生成的 RSA 密钥对 + AES-GCM 数据完整验证签名、验签、篡改拦截与订单推进，无需真实商户号。
 
