@@ -5,11 +5,11 @@
        对「方法\\nURL\\ntimestamp\\nnonce\\nbody\\n」做 SHA256withRSA 签名，返回 code_url；
     2. 回调：请求体为 JSON，先用平台证书/公钥验签（Wechatpay-Signature），
        再用 APIv3 密钥对 resource 做 AES-256-GCM 解密，校验 out_trade_no 与金额；
-    3. 配置缺失时由 services/pay.py 回退模拟支付。
+    3. 配置缺失时该渠道在收银台不可用（不会跳过验签）；仅显式开启调试开关时才回退模拟支付。
 
 配置项（后台「插件市场 -> 微信支付 -> 配置」）：
     app_id / mch_id / merchant_serial_no / merchant_private_key / api_v3_key
-    platform_public_key  平台证书或公钥（PEM），用于回调验签，缺失时跳过验签
+    platform_public_key  平台证书或公钥（PEM），用于回调验签；缺失时渠道视为未配置、回调一律拒收
     notify_url           异步通知地址（必须是 https 公网地址）
 """
 from __future__ import annotations

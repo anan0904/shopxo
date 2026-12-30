@@ -7,6 +7,10 @@
     SHOPXO_HTTPS             站点是否走 HTTPS（1 时开启安全 Cookie / HSTS / 跳转）
     SHOPXO_HSTS_SECONDS      HSTS 有效期，默认开启 HTTPS 时 31536000
     SHOPXO_CSRF_TRUSTED_ORIGINS  CSRF 可信来源，逗号分隔
+    SHOPXO_TRUSTED_PROXIES   可信反向代理地址，逗号分隔（默认空 = 不信任 X-Forwarded-For）
+    SHOPXO_ORDER_AUTO_CLOSE_MINUTES  未支付订单超时关单分钟数（覆盖站点配置）
+    SHOPXO_PAY_MOCK_FALLBACK 未配置真实渠道时允许回退模拟支付（仅调试）
+    SHOPXO_SMS_DEBUG / SHOPXO_EMAIL_DEBUG  短信/邮件调试模式显式开关（生产默认拒绝）
     SHOPXO_DB_ENGINE / SHOPXO_DB_NAME / SHOPXO_DB_USER / SHOPXO_DB_PASSWORD /
     SHOPXO_DB_HOST / SHOPXO_DB_PORT
 默认使用 SQLite，可直接运行；设置 SHOPXO_DB_ENGINE=mysql 即切换到 MySQL。
