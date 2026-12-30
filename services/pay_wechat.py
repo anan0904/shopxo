@@ -120,9 +120,10 @@ class WeChatGateway(BaseGateway):
 
     @classmethod
     def is_configured(cls, config: dict) -> bool:
+        # platform_public_key 用于回调验签，缺失即视为未配置（回调必须拒收）
         return all(str(config.get(key, "")).strip()
                    for key in ("app_id", "mch_id", "merchant_serial_no",
-                               "merchant_private_key", "api_v3_key"))
+                               "merchant_private_key", "api_v3_key", "platform_public_key"))
 
     # ------------------------------------------------------------ 下单
     def pay(self, pay_log) -> dict:
@@ -181,11 +182,21 @@ class WeChatGateway(BaseGateway):
         signature = _header(headers, "Wechatpay-Signature")
         platform_key = str(self.config.get("platform_public_key", "")).strip()
 
-        if platform_key:
-            if not (timestamp and nonce and signature and body):
-                return _fail_respond("回调缺少验签参数")
-            if not verify_notify(timestamp, nonce, body, signature, platform_key):
-                return _fail_respond("微信支付回调验签失败")
+        # 平台证书/公钥是验签的唯一凭据，缺失时直接拒收，绝不跳过验签
+        if not platform_key:
+            return _fail_respond("未配置平台证书/公钥，拒绝回调")
+        if not (timestamp and nonce and signature and body):
+            return _fail_respond("回调缺少验签参数")
+
+        try:
+            ts_value = int(str(timestamp).strip())
+        except (TypeError, ValueError):
+            return _fail_respond("回调时间戳非法")
+        if abs(int(time.time()) - ts_value) > 300:
+            return _fail_respond("回调时间戳已过期")
+
+        if not verify_notify(timestamp, nonce, body, signature, platform_key):
+            return _fail_respond("微信支付回调验签失败")
 
         try:
             payload = json.loads(body or "{}")
@@ -203,6 +214,14 @@ class WeChatGateway(BaseGateway):
             data = json.loads(plain)
         except Exception as exc:  # noqa: BLE001
             return _fail_respond(f"回调解密失败：{exc}")
+
+        # 商户号 / 应用号必须与本地配置一致，避免串号回调
+        mch_id = str(self.config.get("mch_id", "")).strip()
+        app_id = str(self.config.get("app_id", "")).strip()
+        if data.get("mchid") and mch_id and data.get("mchid") != mch_id:
+            return _fail_respond("回调商户号不匹配")
+        if data.get("appid") and app_id and data.get("appid") != app_id:
+            return _fail_respond("回调应用号不匹配")
 
         if data.get("trade_state") != "SUCCESS":
             return _fail_respond(f"交易状态未成功：{data.get('trade_state')}")

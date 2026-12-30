@@ -71,10 +71,20 @@ def main() -> int:
         print("缺少演示用户，请先执行 python manage.py seed_demo")
         return 1
     address = UserAddress.objects.filter(user_id=user.id).first()
-    goods = Goods.objects.filter(is_shelves=1, is_delete_time=0, is_exist_many_spec=0).order_by("id").first()
+    goods = Goods.objects.filter(
+        is_shelves=1, is_delete_time=0, is_exist_many_spec=0, inventory__gte=2,
+    ).order_by("id").first()
+    if not goods:
+        goods = Goods.objects.filter(is_shelves=1, is_delete_time=0).order_by("id").first()
     if not goods:
         print("缺少可售商品，请先执行 python manage.py import_shopxo")
         return 1
+    # 记录库存快照，测试结束恢复，保证脚本可重复运行
+    restore_stock = (
+        goods.id,
+        goods.inventory,
+        [(b.id, b.inventory) for b in GoodsSpecBase.objects.filter(goods_id=goods.id)],
+    )
     payment = Payment.objects.filter(payment="MockPay").first()
     if not payment:
         print("缺少支付方式，请先执行 python manage.py seed_demo")
@@ -776,12 +786,76 @@ def main() -> int:
                        HTTP_WECHATPAY_SIGNATURE="bad-signature")
     check("微信错误签名被拒绝", '"FAIL"' in resp.content.decode())
 
+    # 平台公钥缺失必须视为未配置（否则会跳过验签）
+    wechat_saved = plugin_service.config("weixin")
+    plugin_service.save_config("weixin", {**wechat_saved, "platform_public_key": ""})
+    check("微信缺平台公钥视为未配置", not plugin_service.is_configured("weixin"))
+    plugin_service.save_config("weixin", wechat_saved)
+
+    # 时间戳过期
+    stale_ts = str(int(_time.time()) - 3600)
+    stale_sig = pay_wechat.notify_signature(stale_ts, wx_nonce, notify_body, platform_private)
+    resp = client.post("/pay/notify/WeChat/", data=notify_body, content_type="application/json",
+                       HTTP_WECHATPAY_TIMESTAMP=stale_ts, HTTP_WECHATPAY_NONCE=wx_nonce,
+                       HTTP_WECHATPAY_SIGNATURE=stale_sig)
+    check("微信过期时间戳被拒绝", "过期" in resp.content.decode(), resp.content[:80])
+
+    # 商户号不匹配
+    plain_bad = _json.dumps({
+        "out_trade_no": pay_log_wechat.log_no,
+        "mchid": "1900000002",
+        "trade_state": "SUCCESS",
+        "amount": {"total": 10000},
+    }, ensure_ascii=False)
+    cipher_bad = AESGCM(api_v3_key.encode()).encrypt(
+        resource_nonce.encode(), plain_bad.encode(), associated_data.encode()
+    )
+    body_bad = _json.dumps({
+        "id": "EV-2026123100000002",
+        "event_type": "TRANSACTION.SUCCESS",
+        "resource": {
+            "algorithm": "AEAD_AES_256_GCM",
+            "ciphertext": base64.b64encode(cipher_bad).decode(),
+            "nonce": resource_nonce,
+            "associated_data": associated_data,
+        },
+    })
+    sig_bad = pay_wechat.notify_signature(wx_timestamp, wx_nonce, body_bad, platform_private)
+    resp = client.post("/pay/notify/WeChat/", data=body_bad, content_type="application/json",
+                       HTTP_WECHATPAY_TIMESTAMP=wx_timestamp, HTTP_WECHATPAY_NONCE=wx_nonce,
+                       HTTP_WECHATPAY_SIGNATURE=sig_bad)
+    check("微信商户号不匹配被拒绝", "商户号" in resp.content.decode(), resp.content[:80])
+
     # 复位为未配置，保持演示环境走模拟支付
     plugin_service.save_config("alipay", {"app_id": "", "merchant_private_key": "", "alipay_public_key": ""})
     plugin_service.save_config("weixin", {"app_id": "", "mch_id": "", "merchant_serial_no": "",
                                           "merchant_private_key": "", "api_v3_key": "",
                                           "platform_public_key": "", "notify_url": ""})
     check("清空密钥后恢复模拟支付", "回退模拟支付" in pay_service.channel_hint("WeChat"))
+
+    print("\n== 10.1 未配置渠道回调安全 ==")
+    ret = pay_service.pay_notify("Alipay", {"app_id": "1", "out_trade_no": "x", "sign": "x"})
+    check("支付宝未配置拒绝回调", ret["code"] != 0 and "未配置" in ret["msg"], ret["msg"])
+    ret = pay_service.pay_notify("WeChat", {"_body": "{}", "_headers": {}})
+    check("微信未配置拒绝回调", ret["code"] != 0 and "未配置" in ret["msg"], ret["msg"])
+
+    order_mock = make_order("MOCKBACK")
+    mock_log = order_service.order_pay_log_create(user, [order_mock], alipay_payment, "pc")
+    resp = client.post("/pay/notify/Alipay/", {
+        "mock": "1", "log_no": mock_log["data"]["log_no"],
+    }, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+    order_mock.refresh_from_db()
+    check("回退模拟回调仍可完成支付",
+          resp.json()["code"] == 0 and order_mock.pay_status == 1,
+          f"code={resp.json()['code']}, pay_status={order_mock.pay_status}")
+    anon_mock = Client()
+    order_mock2 = make_order("MOCKBACK2")
+    mock_log2 = order_service.order_pay_log_create(user, [order_mock2], alipay_payment, "pc")
+    ret = anon_mock.post("/pay/notify/Alipay/", {
+        "mock": "1", "log_no": mock_log2["data"]["log_no"],
+    }, HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()
+    order_mock2.refresh_from_db()
+    check("匿名模拟回调被拒绝", ret["code"] != 0 and order_mock2.pay_status == 0, ret["msg"])
 
     print("\n== 11. 短信 / 邮件验证码 ==")
     from apps.core.models import EmailLog, SmsLog
@@ -834,6 +908,11 @@ def main() -> int:
         check("带验证码注册成功", ret["code"] == 0, ret["msg"])
     check("通知日志页可访问（短信）", admin.get("/admin/notify/?tab=sms").status_code == 200)
     check("通知日志页可访问（邮件）", admin.get("/admin/notify/?tab=email").status_code == 200)
+
+    if restore_stock:
+        Goods.objects.filter(id=restore_stock[0]).update(inventory=restore_stock[1])
+        for base_id, inventory in restore_stock[2]:
+            GoodsSpecBase.objects.filter(id=base_id).update(inventory=inventory)
 
     print("\n" + "=" * 60)
     if FAILS:

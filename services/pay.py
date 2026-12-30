@@ -343,12 +343,36 @@ def pay_notify(payment_code: str, params: dict) -> dict:
     load_channels()
     code = str(payment_code)
     gateway_cls = _REGISTRY.get(code)
-    if gateway_cls is None:
-        gateway_cls = MockGateway
     plugin_code = plugin_service.plugin_code_for_payment(code) or code.lower()
     config = plugin_service.config(plugin_code)
-    gateway = gateway_cls(config) if gateway_cls.is_configured(config) else MockGateway()
-    return gateway.notify(params)
+
+    if gateway_cls is None:
+        return MockGateway(config).notify(params)
+    if gateway_cls.is_configured(config):
+        return gateway_cls(config).notify(params)
+    if is_real_channel(code):
+        # 未配置的真实渠道默认拒收回调；仅允许本站收银台的模拟回调（mock=1）
+        if str(params.get("mock", "")) == "1":
+            return MockGateway(config).notify(params)
+        return fail(f"{gateway_cls.name or code}渠道未配置，已拒绝回调")
+    return MockGateway(config).notify(params)
+
+
+REAL_CHANNELS = ("Alipay", "WeChat")
+
+
+def is_real_channel(code: str) -> bool:
+    return str(code) in REAL_CHANNELS
+
+
+def channel_configured(code: str) -> bool:
+    """真实渠道是否已完成配置（用于退款等场景判断）。"""
+    load_channels()
+    gateway_cls = _REGISTRY.get(str(code))
+    if gateway_cls is None:
+        return False
+    plugin_code = plugin_service.plugin_code_for_payment(code) or str(code).lower()
+    return gateway_cls.is_configured(plugin_service.config(plugin_code))
 
 
 def order_pay_status_text(pay_status: int) -> str:

@@ -63,7 +63,7 @@ python manage.py collectstatic --noinput
 
 | 项目 | 处理方式 |
 | --- | --- |
-| 支付回调 | `/pay/notify/<channel>/` 与 `/api/pay/notify/<channel>/` 同一套校验：支付宝 RSA2 验签、微信平台证书验签 + AES-GCM 解密并校验金额；模拟支付校验会话用户与支付单归属；重复回调幂等、已关闭支付单拒绝 |
+| 支付回调 | `/pay/notify/<channel>/` 与 `/api/pay/notify/<channel>/` 同一套校验：支付宝 RSA2 验签、微信平台证书验签（时间戳 5 分钟内、商户号/应用号匹配、AES-GCM 解密并校验金额）；模拟支付校验会话用户与支付单归属；重复回调幂等、已关闭支付单拒绝。**真实渠道未配置（含微信平台证书/公钥缺失）时一律拒收回调**，仅本站收银台带 `mock=1` 的模拟回调可用 |
 | 接口鉴权 | 业务写接口需登录会话 + CSRF Token（表单 `csrfmiddlewaretoken` 或请求头 `X-CSRFToken`）；仅支付回调、登录/注册/验证码发送保留 CSRF 豁免 |
 | 登录限速 | 同一「帐号 + IP」连续失败 5 次锁定 10 分钟（前台、后台、验证码登录均生效）；`services/security.py` |
 | 跳转安全 | 登录/注册回跳参数只接受站内相对路径，拦截 `//evil.com`、`http://...` 等开放重定向 |
