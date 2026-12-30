@@ -37,6 +37,9 @@
                                    {% if forloop.first %}checked{% endif %} style="width:auto">
                             <span>{{ payment.name }}</span>
                             <span class="muted" style="font-size:12px">{{ payment.desc }}</span>
+                            {% if payment.hint %}
+                                <span class="muted" style="font-size:12px;color:#d46b08">{{ payment.hint }}</span>
+                            {% endif %}
                         </label>
                     {% endfor %}
                 </div>

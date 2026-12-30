@@ -6,6 +6,9 @@
     <p class="muted" style="font-size:13px">支付单号：{{ pay_log.log_no }}</p>
     <div class="amount">¥ {{ pay_log.total_price }}</div>
     <p class="muted" style="font-size:13px">{{ pay_log.subject }}</p>
+    {% if hint %}
+        <p class="tip" style="color:#d46b08">{{ hint }}</p>
+    {% endif %}
 
     <form method="post" action="/pay/notify/{{ pay_log.payment }}/" class="mt-24">
         {% csrf_token %}

@@ -144,6 +144,23 @@ def main() -> int:
     check("支付方式可访问", admin.get("/admin/payment/").status_code == 200)
     check("站点设置可访问", admin.get("/admin/setting/").status_code == 200)
 
+    print("\n== 7.1 插件市场 / 支付插件机制 ==")
+    from apps.plugins.models import Plugins
+    from services import pay as pay_service
+    from services import plugins as plugin_service
+
+    check("插件市场可访问", admin.get("/admin/plugin/").status_code == 200)
+    check("插件配置页可访问", admin.get("/admin/plugin/config/alipay/").status_code == 200)
+    check("内置插件已落库", Plugins.objects.filter(plugins="alipay").exists())
+    codes = [p.payment for p in pay_service.available_payments()]
+    check("支付方式来自插件注册表", "MockPay" in codes, ",".join(codes))
+    plugin_service.enable("alipay", False)
+    codes = [p.payment for p in pay_service.available_payments()]
+    check("停用支付宝插件后前台隐藏该渠道", "Alipay" not in codes, ",".join(codes))
+    plugin_service.enable("alipay", True)
+    codes = [p.payment for p in pay_service.available_payments()]
+    check("启用后渠道恢复", "Alipay" in codes, ",".join(codes))
+
     resp = admin.post("/admin/order/operate/", {
         "action": "delivery", "id": order.id, "express_id": 1, "express_number": "SF1234567890",
         "csrfmiddlewaretoken": csrf(admin),

@@ -129,11 +129,14 @@ def order_pay(request, order_ids=""):
 
 
 def pay_gateway(request, log_no):
-    """模拟第三方收银台页面。"""
+    """收银台页面：模拟支付、线下支付以及真实渠道未配置时的回退收银台。"""
     pay_log = PayLog.objects.filter(log_no=log_no).first()
     if not pay_log:
         return render(request, "error.html", {"message": "支付单不存在"})
-    return render(request, "pay_gateway.html", {"pay_log": pay_log})
+    return render(request, "pay_gateway.html", {
+        "pay_log": pay_log,
+        "hint": pay_service.channel_hint(pay_log.payment),
+    })
 
 
 @require_POST

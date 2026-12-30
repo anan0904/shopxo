@@ -1,15 +1,34 @@
-"""支付服务（原 PaymentService / PayLogService）。
+"""支付服务（原 PaymentService / PayLogService + 支付插件机制）。
 
-重构说明：原系统通过 plugins 目录下的支付插件对接支付宝、微信等渠道，
-插件机制不适合直接照搬。这里保留统一的支付入口与支付日志（sxo_pay_log），
-内置一个「模拟支付网关」（MockGateway）实现完整的下单 -> 支付 -> 异步回调链路，
-真实渠道可通过实现 BaseGateway 子类接入，业务层代码无需改动。
+原系统把支付宝、微信等渠道做成独立插件，插件安装后向系统注册支付方式。
+重构版用「网关注册表」还原这套机制：
+    1. services/plugins.py 声明插件及其配置项（sxo_plugins / sxo_plugins_data_config）；
+    2. 渠道实现继承 BaseGateway，通过 register_gateway() 注册到注册表；
+    3. 业务层只依赖 pay_begin() / pay_notify()，不感知具体渠道。
+
+真实渠道（支付宝 / 微信支付）在密钥未配置时自动回退为「模拟支付」，
+保证演示环境可以完整跑通下单 -> 支付 -> 回调链路，同时在页面上给出提示。
 """
 from __future__ import annotations
 
+import json
+
 from apps.order.models import Order, PayLog, PayLogValue, Payment
 from services import order as order_service
+from services import plugins as plugin_service
 from services.common import fail, now_ts, ok
+
+# 渠道标识 -> 网关实现类（由各渠道模块注册）
+_REGISTRY: dict[str, type["BaseGateway"]] = {}
+
+
+def register_gateway(code: str, gateway_cls: type) -> None:
+    """注册支付渠道（供插件式扩展，重复注册以最后一次为准）。"""
+    _REGISTRY[str(code)] = gateway_cls
+
+
+def registered_codes() -> list:
+    return list(_REGISTRY.keys())
 
 
 class BaseGateway:
@@ -18,15 +37,51 @@ class BaseGateway:
     payment = ""
     name = ""
 
+    def __init__(self, config: dict | None = None):
+        self.config = config or {}
+
+    # ---------------------------------------------------------------- 配置
+    @classmethod
+    def is_configured(cls, config: dict) -> bool:
+        """渠道是否已配置真实接口参数（默认视为已配置）。"""
+        return True
+
+    # ---------------------------------------------------------------- 支付
     def pay(self, pay_log: PayLog) -> dict:
         raise NotImplementedError
 
-    def notify(self, pay_log: PayLog, params: dict) -> dict:
+    def notify(self, params: dict) -> dict:
         raise NotImplementedError
+
+    # ---------------------------------------------------------------- 工具
+    @staticmethod
+    def log_by_no(log_no: str) -> PayLog | None:
+        if not log_no:
+            return None
+        return PayLog.objects.filter(log_no=str(log_no)).first()
+
+    def order_ids(self, pay_log: PayLog) -> list:
+        return list(
+            PayLogValue.objects.filter(pay_log_id=pay_log.id).values_list("business_id", flat=True)
+        )
+
+    def mark_success(self, pay_log: PayLog, trade_no: str = "", buyer: str = "",
+                     return_params: str = "") -> dict:
+        """统一写入支付结果并推进订单状态。"""
+        payment = Payment.objects.filter(payment=pay_log.payment).first()
+        pay_log.buyer_user = buyer or pay_log.buyer_user
+        if return_params:
+            pay_log.request_params = return_params
+            pay_log.save(update_fields=["buyer_user", "request_params"])
+        elif buyer:
+            pay_log.save(update_fields=["buyer_user"])
+        return order_service.order_pay_success(
+            self.order_ids(pay_log), payment, trade_no=trade_no, pay_log=pay_log
+        )
 
 
 class MockGateway(BaseGateway):
-    """模拟支付网关：跳转到本地收银台，用户点击后回调支付成功。"""
+    """模拟支付网关：跳转本地收银台，点击后触发回调完成支付。"""
 
     payment = "MockPay"
     name = "模拟支付"
@@ -35,49 +90,114 @@ class MockGateway(BaseGateway):
         return ok({"log_no": pay_log.log_no, "gateway_url": f"/pay/gateway/{pay_log.log_no}/"},
                   "创建支付请求成功")
 
-    def notify(self, pay_log: PayLog, params: dict) -> dict:
-        order_ids = list(
-            PayLogValue.objects.filter(pay_log_id=pay_log.id).values_list("business_id", flat=True)
-        )
-        payment = Payment.objects.filter(payment=pay_log.payment).first()
-        return order_service.order_pay_success(order_ids, payment, trade_no=params.get("trade_no", ""), pay_log=pay_log)
+    def notify(self, params: dict) -> dict:
+        pay_log = self.log_by_no(params.get("log_no", ""))
+        if not pay_log:
+            return fail("支付日志不存在")
+        if pay_log.status == 1:
+            return ok(msg="支付成功")
+        return self.mark_success(pay_log, trade_no=params.get("trade_no", "") or f"MOCK{pay_log.log_no}")
 
 
 class UnderLineGateway(BaseGateway):
-    """线下支付（货到付款/门店付款），直接标记已收款。"""
+    """线下支付（货到付款/门店付款），下单即视为已收款。"""
 
     payment = "CashPayment"
     name = "货到付款"
 
     def pay(self, pay_log: PayLog) -> dict:
-        return self.notify(pay_log, {"trade_no": f"OFFLINE{now_ts()}"})
+        ret = self.notify({"log_no": pay_log.log_no, "trade_no": f"OFFLINE{now_ts()}"})
+        if ret["code"] != 0:
+            return ret
+        return ok({"log_no": pay_log.log_no, "gateway_url": f"/pay/gateway/{pay_log.log_no}/"},
+                  "线下支付已确认")
 
-    def notify(self, pay_log: PayLog, params: dict) -> dict:
-        order_ids = list(
-            PayLogValue.objects.filter(pay_log_id=pay_log.id).values_list("business_id", flat=True)
-        )
-        payment = Payment.objects.filter(payment=pay_log.payment).first()
-        return order_service.order_pay_success(order_ids, payment, trade_no=params.get("trade_no", ""), pay_log=pay_log)
+    def notify(self, params: dict) -> dict:
+        pay_log = self.log_by_no(params.get("log_no", ""))
+        if not pay_log:
+            return fail("支付日志不存在")
+        if pay_log.status == 1:
+            return ok(msg="支付成功")
+        return self.mark_success(pay_log, trade_no=params.get("trade_no", "") or f"OFFLINE{now_ts()}")
 
 
-GATEWAYS = {
-    "MockPay": MockGateway,
-    "Alipay": MockGateway,
-    "WeChat": MockGateway,
-    "CashPayment": UnderLineGateway,
-    "DeliveryPayment": UnderLineGateway,
-    "ChargePayment": UnderLineGateway,
-}
+class FallbackGateway(MockGateway):
+    """真实渠道的占位实现：渠道未接入/未配置时回退模拟支付。"""
+
+    payment = ""
+    name = "模拟支付（渠道未配置）"
+
+    @classmethod
+    def is_configured(cls, config: dict) -> bool:
+        return False
+
+
+# 内置渠道注册
+register_gateway("MockPay", MockGateway)
+register_gateway("CashPayment", UnderLineGateway)
+register_gateway("DeliveryPayment", UnderLineGateway)
+register_gateway("ChargePayment", UnderLineGateway)
+# 真实渠道未接入前先注册占位实现，保证历史数据（Alipay/WeChat 支付方式）仍可下单
+register_gateway("Alipay", FallbackGateway)
+register_gateway("WeChat", FallbackGateway)
+
+
+# --------------------------------------------------------------------------
+# 渠道解析
+# --------------------------------------------------------------------------
+def _resolve(code: str) -> dict:
+    """解析支付渠道：返回 {gateway, configured, hint}。"""
+    gateway_cls = _REGISTRY.get(str(code))
+    if gateway_cls is None:
+        return {"gateway": MockGateway(), "configured": True, "hint": "未知支付渠道，已使用模拟支付"}
+    config = plugin_service.config(code)
+    if not gateway_cls.is_configured(config):
+        item = plugin_service.definition(code)
+        missing = plugin_service.missing_fields(code) if item.get("config") else []
+        hint = f"{gateway_cls.name}未配置"
+        if missing:
+            hint += f"（缺少：{'、'.join(missing)}）"
+        hint += "，已回退模拟支付"
+        return {"gateway": MockGateway(), "configured": False, "hint": hint}
+    return {"gateway": gateway_cls(config), "configured": True, "hint": ""}
 
 
 def gateway_for(payment: Payment) -> BaseGateway:
-    return GATEWAYS.get(payment.payment, MockGateway)()
+    return _resolve(payment.payment)["gateway"]
+
+
+def payment_hint(payment: Payment) -> str:
+    """前台/后台展示用：渠道未配置时返回提示文案。"""
+    return _resolve(payment.payment)["hint"]
+
+
+def channel_hint(payment_code: str) -> str:
+    """按渠道标识取未配置提示（支付日志页使用）。"""
+    return _resolve(str(payment_code))["hint"]
 
 
 def available_payments() -> list:
-    return list(Payment.objects.filter(is_enable=1).order_by("sort", "id"))
+    """可用支付方式：支付方式启用 + 对应插件已安装且启用。
+
+    同时给每条记录挂上 hint（未配置提示）与 configured（是否已接入真实渠道），
+    供模板直接展示。
+    """
+    payments = list(Payment.objects.filter(is_enable=1).order_by("sort", "id"))
+    result = []
+    for payment in payments:
+        item = plugin_service.definition(payment.payment)
+        if item and not plugin_service.is_enabled(item["plugins"]):
+            continue
+        resolved = _resolve(payment.payment)
+        payment.configured = resolved["configured"]
+        payment.hint = resolved["hint"]
+        result.append(payment)
+    return result
 
 
+# --------------------------------------------------------------------------
+# 发起支付 / 回调
+# --------------------------------------------------------------------------
 def pay_begin(user, order_ids, payment_id: int, client_type: str = "pc") -> dict:
     """发起支付：校验订单 -> 创建支付日志 -> 调用渠道。"""
     if not order_ids:
@@ -92,31 +212,45 @@ def pay_begin(user, order_ids, payment_id: int, client_type: str = "pc") -> dict
     if not payment:
         return fail("支付方式不存在")
 
+    resolved = _resolve(payment.payment)
     ret = order_service.order_pay_log_create(user, orders, payment, client_type)
     if ret["code"] != 0:
         return ret
 
     pay_log = PayLog.objects.filter(log_no=ret["data"]["log_no"]).first()
-    gateway = gateway_for(payment)
+    gateway = resolved["gateway"]
     result = gateway.pay(pay_log)
     if result["code"] != 0:
         return result
+
+    # 记录渠道与回退信息，便于后台排查
+    pay_log.request_params = json.dumps({
+        "payment": payment.payment,
+        "payment_name": payment.name,
+        "client_type": client_type,
+        "fallback_mock": not resolved["configured"],
+        "hint": resolved["hint"],
+    }, ensure_ascii=False)
+    pay_log.save(update_fields=["request_params"])
+
     result["data"]["pay_log_id"] = pay_log.id
     result["data"]["payment_name"] = payment.name
+    result["data"]["fallback"] = not resolved["configured"]
+    result["data"]["hint"] = resolved["hint"]
+    if not resolved["configured"]:
+        result["msg"] = resolved["hint"]
     return result
 
 
 def pay_notify(payment_code: str, params: dict) -> dict:
     """支付异步回调（对应原系统 pay/notify/<payment> 接口）。"""
-    log_no = params.get("log_no", "")
-    pay_log = PayLog.objects.filter(log_no=log_no).first()
-    if not pay_log:
-        return fail("支付日志不存在")
-    if pay_log.status == 1:
-        return ok(msg="支付成功")
-
-    gateway_cls = GATEWAYS.get(payment_code) or GATEWAYS.get(pay_log.payment) or MockGateway
-    return gateway_cls().notify(pay_log, params)
+    code = str(payment_code)
+    gateway_cls = _REGISTRY.get(code)
+    if gateway_cls is None:
+        gateway_cls = MockGateway
+    config = plugin_service.config(code)
+    gateway = gateway_cls(config) if gateway_cls.is_configured(config) else MockGateway()
+    return gateway.notify(params)
 
 
 def order_pay_status_text(pay_status: int) -> str:

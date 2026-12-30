@@ -48,6 +48,11 @@ class Command(BaseCommand):
             )
         self.stdout.write(f"支付方式已就绪：{len(PAYMENTS)} 个")
 
+        # 同步内置插件（支付/短信/邮件）到 sxo_plugins，形成插件市场数据
+        from services.plugins import sync_builtin
+
+        self.stdout.write(f"内置插件已同步：{sync_builtin()} 个")
+
         user, created = User.objects.get_or_create(
             username="demo",
             defaults={

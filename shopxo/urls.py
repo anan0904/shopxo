@@ -13,6 +13,7 @@ from apps.cart import views as cart_views
 from apps.core import views as core_views
 from apps.goods import views as goods_views
 from apps.order import views as order_views
+from apps.plugins import views as plugin_views
 from apps.user import views as user_views
 
 urlpatterns = [
@@ -93,6 +94,12 @@ urlpatterns = [
     path("admin/payment/status/", admin_views.payment_status, name="admin_payment_status"),
     path("admin/article/", admin_views.article_list, name="admin_article"),
     path("admin/setting/", admin_views.setting, name="admin_setting"),
+
+    # 插件市场
+    path("admin/plugin/", plugin_views.plugin_list, name="admin_plugin"),
+    path("admin/plugin/operate/", plugin_views.plugin_operate, name="admin_plugin_operate"),
+    path("admin/plugin/sync/", plugin_views.plugin_sync, name="admin_plugin_sync"),
+    path("admin/plugin/config/<str:code>/", plugin_views.plugin_config, name="admin_plugin_config"),
 
     # ---------------------------------------------------------------- 接口
     path("api/goods/list/", api_views.goods_list, name="api_goods_list"),

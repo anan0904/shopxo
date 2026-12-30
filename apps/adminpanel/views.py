@@ -491,7 +491,13 @@ def user_status(request):
 # --------------------------------------------------------------------------
 @admin_login_required
 def payment_list(request):
+    from services import plugins as plugin_service
+
     payments = list(Payment.objects.order_by("sort", "id"))
+    for payment in payments:
+        # 关联到插件市场的配置页（支付方式由支付插件安装后生成）
+        item = next((p for p in plugin_service.BUILTIN_PLUGINS if p.get("payment") == payment.payment), None)
+        payment.plugins_code = item["plugins"] if item else ""
     return render(request, "admin/payment_list.html", {"payments": payments})
 
 

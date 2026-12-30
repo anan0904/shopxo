@@ -1,0 +1,84 @@
+{% extends "admin/base.html" %}
+{% block title %}插件市场{% endblock %}
+{% block page_title %}插件市场{% endblock %}
+{% block m_plugin %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title">
+        <h3>插件市场</h3>
+        <form method="post" action="/admin/plugin/sync/">
+            {% csrf_token %}
+            <button class="btn btn-sm" type="submit">同步内置插件</button>
+        </form>
+    </div>
+    <p class="muted" style="font-size:13px;margin:0 0 12px">
+        支付插件与「支付方式」联动：停用插件后前台收银台不再展示该渠道；真实渠道未填写密钥时自动回退模拟支付。
+    </p>
+    {% for group in groups %}
+        <h4 style="margin:18px 0 8px;font-size:14px">{{ group.name }}</h4>
+        <table class="table">
+            <thead><tr><th style="width:150px">插件</th><th>说明</th><th style="width:160px">状态</th><th style="width:230px">操作</th></tr></thead>
+            <tbody>
+            {% for item in group.items %}
+                <tr>
+                    <td>
+                        <strong>{{ item.name }}</strong>
+                        <div class="muted" style="font-size:12px">{{ item.plugins }} · v{{ item.version }}</div>
+                    </td>
+                    <td class="muted" style="font-size:12px">{{ item.desc }}</td>
+                    <td>
+                        {% if not item.installed %}
+                            <span class="tag">未安装</span>
+                        {% elif item.is_enable %}
+                            <span class="tag tag-green">已启用</span>
+                        {% else %}
+                            <span class="tag tag-orange">已停用</span>
+                        {% endif %}
+                        {% if item.payment %}
+                            {% if item.configured %}
+                                <span class="tag tag-blue">参数已配置</span>
+                            {% else %}
+                                <span class="tag tag-red">未配置（演示模式）</span>
+                            {% endif %}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if not item.installed %}
+                            <button class="btn btn-sm btn-primary" data-op="install" data-plugins="{{ item.plugins }}">安装</button>
+                        {% else %}
+                            {% if item.fields %}
+                                <a class="btn btn-sm" href="/admin/plugin/config/{{ item.plugins }}/">配置</a>
+                            {% endif %}
+                            {% if item.is_enable %}
+                                <button class="btn btn-sm" data-op="disable" data-plugins="{{ item.plugins }}">停用</button>
+                            {% else %}
+                                <button class="btn btn-sm" data-op="enable" data-plugins="{{ item.plugins }}">启用</button>
+                            {% endif %}
+                            <button class="btn btn-sm btn-danger" data-op="uninstall" data-plugins="{{ item.plugins }}">卸载</button>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% endfor %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+document.querySelectorAll('[data-op]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const op = btn.dataset.op;
+        if (op === 'uninstall' && !confirm('卸载后配置数据将被清除，确认继续？')) return;
+        fetch('/admin/plugin/operate/', {
+            method: 'POST',
+            headers: {'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/x-www-form-urlencoded',
+                      'X-Requested-With': 'XMLHttpRequest'},
+            body: 'action=' + op + '&plugins=' + encodeURIComponent(btn.dataset.plugins)
+        }).then(r => r.json()).then(r => {
+            if (r.code === 0) location.reload(); else alert(r.msg);
+        });
+    });
+});
+</script>
+{% endblock %}
