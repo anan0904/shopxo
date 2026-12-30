@@ -24,12 +24,15 @@ python manage.py migrate
 # 3) 导入原系统数据（商品/分类/品牌/配置/地区/管理员/导航等）
 python manage.py import_shopxo
 
-# 4) 初始化演示数据（支付方式、演示买家、示例文章）
+# 4) 初始化演示数据（支付方式、演示买家、示例文章、内置插件、语言包、装修演示页）
 python manage.py seed_demo
 
 # 5) 启动
 python manage.py runserver 0.0.0.0:8000
 ```
+
+依赖说明：`Django` 为必需；`cryptography`（支付宝/微信签名与回调解密）与 `qrcode`（微信扫码支付二维码）为可选依赖，
+未安装时真实渠道自动回退为模拟支付，演示链路不受影响。
 
 访问地址：
 
@@ -54,7 +57,8 @@ python manage.py migrate && python manage.py import_shopxo && python manage.py s
 
 ```bash
 python tools/smoke_test.py
-# 覆盖：浏览 → 加购 → 结算 → 下单 → 支付回调 → 后台发货 → 确认收货 → JSON 接口
+# 覆盖：浏览 → 多语言切换 → 加购 → 结算 → 下单 → 支付回调 → 后台发货 → 确认收货
+#        → 售后申请/审核/退款 → 插件市场 → DIY 装修 → 支付宝/微信渠道签名与回调 → 验证码
 ```
 
 ---
@@ -77,6 +81,13 @@ shopxo/
 │   └── api/                # JSON 接口（无模型）
 ├── services/               # 业务服务层（对应原 app/service/*.php）
 │   ├── goods.py cart.py buy.py order.py pay.py user.py config.py common.py
+│   ├── plugins.py          # 插件市场 + 支付插件注册表
+│   ├── pay_alipay.py       # 支付宝电脑网站支付（RSA2 签名 / 回调验签）
+│   ├── pay_wechat.py       # 微信支付 APIv3 Native（签名下单 / 回调解密）
+│   ├── aftersale.py        # 售后/退款工单
+│   ├── design.py           # DIY 装修、布局绑定、主题素材、自定义页面
+│   ├── i18n.py             # 多语言语言包与业务数据翻译
+│   └── notify.py           # 短信/邮件验证码与发送日志
 ├── templates/              # 前台 + 后台模板
 ├── static/                 # css/js/svg + 原系统 upload 图片（34MB）
 ├── tools/
@@ -99,7 +110,12 @@ shopxo/
 | `config/shopxo.sql`（84 张表） | `apps/*/models.py` | 由 `tools/generate_models.py` 解析 DDL 生成，`db_table` 保留 `sxo_` 前缀 |
 | `app/service/*Service.php` 中的状态常量 | `services/order.py::STATUS_TEXT` | 订单 0~6、支付 0~3 与原系统一致 |
 | ThinkPHP 模板（Smarty 语法） | Django Template | 重新实现页面，复用原系统图片资源与视觉元素 |
-| 支付插件（plugins/payment/*） | `services/pay.py::BaseGateway` | 内置 MockPay 模拟网关 + 线下支付，真实渠道实现子类即可接入 |
+| 支付插件（plugins/payment/*） | `services/plugins.py` + `services/pay.py` | 插件注册表：`register_gateway()` 注册渠道，密钥缺失自动回退模拟支付 |
+| 支付宝/微信官方 SDK | `services/pay_alipay.py` / `services/pay_wechat.py` | RSA2 签名下单、回调验签；微信 APIv3 签名 + AES-256-GCM 解密，均用 `cryptography` 实现 |
+| `app/lang/*.php` + `sxo_i18n_value` | `services/i18n.py` + `{% t %}` / `{% tr %}` 模板标签 | 语言包 + 业务字段翻译，前台语言切换写入 session |
+| `app/design`（DIY / 布局 / 主题数据 / 自定义页） | `services/design.py` + `apps/design/views.py` | 组件化装修配置（JSON），后台可视化编辑 + iframe 预览 |
+| `OrderAftersaleService` | `services/aftersale.py` | 售后工单状态机、退款写 `sxo_refund_log` 并回写订单 |
+| 短信/邮件公共库 | `services/notify.py` | 验证码生成/限频/校验，日志落 `sxo_sms_log` / `sxo_email_log` |
 
 ### 核心业务规则（与原系统一致）
 
@@ -114,16 +130,71 @@ shopxo/
 
 ### 已实现功能
 
-前台：首页（轮播/推荐分类/热销/新品/品牌/资讯）、分类树与筛选排序、搜索、商品详情（相册、规格联动选价、参数、评价、详情）、购物车（增删改、失效标记）、结算确认（地址/支付方式/备注）、下单、模拟支付收银台与回调、支付结果页、登录/注册、用户中心（订单列表/详情/取消/收货/删除、地址管理、收藏、消息、资料、改密）、文章列表与详情。
+前台：首页（默认模板或 DIY 装修配置渲染）、分类树与筛选排序、搜索、商品详情（相册、规格联动选价、参数、评价、详情、多语言标题）、购物车（增删改、失效标记）、结算确认（地址/支付方式/备注）、下单、模拟支付收银台/微信扫码页与回调、支付结果页、登录（密码 + 验证码）、注册（可选验证码）、用户中心（订单列表/详情/取消/收货/删除、**退款售后申请/取消/退货物流**、地址管理、收藏、消息、资料、改密）、文章列表与详情、**多语言切换（简体/English/繁體）**、自定义单页 `/page/<id>/`。
 
-后台：管理员登录（兼容原密码）、仪表盘统计、商品列表/筛选/新增/编辑/上下架/删除（含多规格价格库存维护）、分类管理、品牌管理、订单列表/详情/确认/发货（记录快递）/取消/关闭/线下收款确认、用户列表与启停、支付方式启停、文章列表、站点设置（`sxo_config`）。
+后台：管理员登录（兼容原密码）、仪表盘统计、商品列表/筛选/新增/编辑/上下架/删除（含多规格价格库存维护）、分类管理、品牌管理、订单列表/详情/确认/发货（记录快递）/取消/关闭/线下收款确认、**售后工单列表/处理（同意退货、同意退款、拒绝、确认收货退款）**、用户列表与启停、支付方式启停、文章列表、**插件市场（安装/启停/卸载/配置）**、**DIY 装修（组件增删排序 + 实时预览 + 布局绑定）**、**主题素材、自定义页面**、**多语言维护（语言包 + 业务翻译）**、**短信/邮件日志**、站点设置（`sxo_config`）。
 
-接口：`/api/goods/list|detail|category|search`、`/api/cart/index|save|stock|delete`、`/api/buy/confirm`、`/api/order/create|list|detail|cancel|collect`、`/api/pay/index|notify/<payment>`、`/api/user/login|register|logout|info|address*`、`/api/index`。
+接口：`/api/goods/list|detail|category|search`、`/api/cart/index|save|stock|delete`、`/api/buy/confirm`、`/api/order/create|list|detail|cancel|collect`、`/api/pay/index|notify/<payment>`、`/api/user/login|login/code|code/send|register|logout|info|address*`、`/api/index`。
 
 ### 未迁移部分（原样保留在 legacy/，可继续迭代）
 
-插件市场与支付插件安装机制、多语言（`sxo_i18n_value`）、DIY 页面装修可视化编辑、售后/退款工单完整流程、微信/支付宝等真实支付渠道、短信/邮件验证码、小程序/APP 端、数据导出与 SQL 控制台等运维功能。
+小程序/APP 端多端适配、优惠券/拼团/秒杀等营销插件、数据导出与 SQL 控制台、配送员与自提点调度、统计报表、短信/邮件模板可视化编辑等运维功能。
 这些模块的**数据表已全部建模**，接入时只需补 service + view，无需再改库结构。
+
+---
+
+## 3.1 新增模块使用说明
+
+### 插件市场与支付插件机制
+
+- 入口：后台「插件市场」`/admin/plugin/`；`seed_demo` 会自动注册 6 个内置插件（模拟支付、支付宝、微信支付、货到付款、短信通知、邮件通知）。
+- 机制：`services/plugins.py` 声明插件与配置项（`sxo_plugins` / `sxo_plugins_category` / `sxo_plugins_data_config`），
+  `services/pay.py` 用 `register_gateway()` 维护渠道注册表；支付方式（`sxo_payment`）随插件启停同步。
+- 停用某个支付插件后，前台收银台立即不再展示该渠道。
+
+### 支付宝 / 微信支付
+
+| 渠道 | 配置项（后台插件配置） | 说明 |
+| --- | --- | --- |
+| 支付宝 | `app_id`、`merchant_private_key`、`alipay_public_key`、可选 `gateway`/`notify_url` | 电脑网站支付 `alipay.trade.page.pay`，RSA2 签名；回调验签 + APPID/金额校验 |
+| 微信支付 | `app_id`、`mch_id`、`merchant_serial_no`、`merchant_private_key`、`api_v3_key`、可选 `platform_public_key`/`notify_url` | APIv3 Native 扫码下单；回调平台证书验签 + AES-256-GCM 解密；`/pay/wechat/<log_no>/` 展示二维码 |
+
+- **未配置密钥时自动回退模拟支付**，并在收银台/订单支付页提示「未配置，已回退模拟支付」，保证演示环境可完整跑通。
+- 回调地址：`/pay/notify/Alipay/`、`/pay/notify/WeChat/`（已 `csrf_exempt`，按渠道要求返回 `success` / `{"code":"SUCCESS"}`）。
+- `smoke_test.py` 会用本地生成的 RSA 密钥对 + AES-GCM 数据完整验证签名、验签、篡改拦截与订单推进，无需真实商户号。
+
+### 售后 / 退款工单
+
+- 用户：订单详情页「申请售后」→ 选择仅退款/退货退款、数量、原因 → 售后列表 `/user/aftersale/` 跟踪进度、填写退货快递、取消申请。
+- 后台：`/admin/aftersale/` 列表与处理页，可同意退货、确认收货并退款、拒绝（填拒绝原因）。
+- 规则：仅已支付（含部分退款）订单可申请；数量不超过可退数量；时限由 `common_aftersale_time`（默认 15 天）控制；
+  退款写入 `sxo_refund_log`，并按「部分/全部」回写订单 `refund_price`、`pay_status`、`returned_quantity`，全额退款的未发货订单自动关闭。
+- 全过程写入 `sxo_order_aftersale_status_history`，并给用户推送站内消息。
+
+### DIY 装修
+
+- 入口：后台「DIY 装修」`/admin/diy/`，支持新建页面、组件添加/上下移动/删除、组件参数编辑、右侧 iframe 实时预览。
+- 组件类型：轮播图、公告条、标题栏、分类导航、商品列表（热销/新品/推荐）、文章列表、主题素材块、自定义 HTML。
+- 首页渲染：`sxo_layout` 绑定的装修页（需已启用）优先 → 否则第一个已启用的装修页 → 都没有则回退系统默认首页（原模板）。
+- 另有「主题素材」（`sxo_theme_data`，单图文/多图文/商品/商品组）与「自定义页面」（`sxo_custom_view`，前台 `/page/<id>/`）。
+
+### 多语言
+
+- 语言：`zh-CN`（默认）、`en-US`、`zh-TW`；前台顶栏切换（`/lang/<code>/`，写入 session），默认语言由 `common_default_lang` 控制。
+- 语言包：`sxo_i18n_value` 中 `table_name = lang_pack`，`field` 为语言键；模板用 `{% t "nav_home" %}`，服务层用 `i18n.t(key, lang)`。
+- 业务翻译：同一张表按 `table_name + business_id + field` 存翻译（如 `goods/12/title`），模板可用 `{% tr "goods" goods.id "title" goods.title %}`，
+  商品详情页已按当前语言展示标题与简介。
+- 后台：`/admin/i18n/` 支持筛选、行内编辑、删除、设为默认语言、补齐内置语言包。
+
+### 短信 / 邮件验证码
+
+- 发送接口：`POST /user/code/send/` 与 `POST /api/user/code/send/`，参数 `account`、`channel`（sms/email）、`scene`（register/login/reset/bind）。
+- 规则：6 位数字、同一帐号同一场景 60 秒内只能发送一次、5 分钟有效、最多校验 5 次，校验成功立即失效。
+- 渠道：默认「调试模式」把验证码打印到服务端控制台（同时写入 `sxo_sms_log` / `sxo_email_log`）；
+  启用「短信通知」插件并选择 `aliyun` 可走阿里云短信（HMAC-SHA1 签名），启用「邮件通知」插件并填写 SMTP 后走真实发信。
+- 登录：`/user/login/?type=code` 验证码登录，接口 `POST /api/user/login/code/`；注册页可填验证码，
+  强制校验由 `common_register_need_verify` 控制。
+- 后台：`/admin/notify/?tab=sms|email` 查看发送状态、失败原因与筛选。
 
 ---
 
