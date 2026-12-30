@@ -282,13 +282,15 @@ def _refund(aftersale: OrderAftersale, original_status: int, new_status: int, ms
             order.pay_status = 2
         elif order_refund > 0:
             order.pay_status = 3
-        # 未发货订单全额退款后直接关闭
+        # 未发货订单全额退款后直接关闭，并回滚预占/已扣库存
         original_order_status = order.status
         if order.pay_status == 2 and order.status in (1, 2):
             order.status = 6
             order.close_time = now
         order.upd_time = now
         order.save()
+        if order.status == 6 and original_order_status in (1, 2):
+            order_service.inventory_rollback(order)
 
         RefundLog.objects.create(
             pay_id=pay_log.id if pay_log else 0,

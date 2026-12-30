@@ -214,6 +214,29 @@ def main() -> int:
                        HTTP_X_REQUESTED_WITH="XMLHttpRequest")
     check("已关闭支付单拒绝回调", resp.json()["code"] != 0, resp.content.decode()[:60])
 
+    print("\n== 6.2 线下支付与关闭订单 ==")
+    from services import pay as pay_service
+
+    cash = Payment.objects.filter(payment="CashPayment").first()
+    order_cash = create_unpaid_order(user, cash, price="20.00", prefix="CASH")
+    ret = pay_service.pay_begin(user, [order_cash.id], cash.id, "pc")
+    check("线下支付返回有效数据", ret["code"] == 0 and bool(ret.get("data")), str(ret.get("msg")))
+    order_cash.refresh_from_db()
+    check("线下支付订单为待发货 + 未支付",
+          order_cash.status == 2 and order_cash.pay_status == 0,
+          f"status={order_cash.status}, pay_status={order_cash.pay_status}")
+    check("线下支付结果页可访问", client.get(ret["data"]["gateway_url"]).status_code == 200)
+
+    ret = order_service.under_line_pay_confirm(order_cash.id)
+    order_cash.refresh_from_db()
+    check("后台确认线下收款", ret["code"] == 0 and order_cash.pay_status == 1,
+          f"pay_status={order_cash.pay_status}")
+
+    ret = order_service.order_close(order_cash.id)
+    order_cash.refresh_from_db()
+    check("已支付订单禁止直接关闭", ret["code"] != 0, ret["msg"])
+    check("关闭被拒后订单状态不变", order_cash.status == 2, f"status={order_cash.status}")
+
     print("\n== 7. 后台管理 ==")
     admin = Client()
     admin.get("/admin/login/")

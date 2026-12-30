@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 
+from django.db import transaction
+
 from apps.order.models import Order, PayLog, PayLogValue, Payment
 from services import order as order_service
 from services import plugins as plugin_service
@@ -121,25 +123,61 @@ class MockGateway(BaseGateway):
 
 
 class UnderLineGateway(BaseGateway):
-    """线下支付（货到付款/门店付款），下单即视为已收款。"""
+    """线下支付（货到付款/门店付款）。
+
+    与原系统一致：下单后订单进入「待发货 + 未支付」，由后台确认收款后才置为已支付，
+    因此这里不写支付成功，只推进订单状态并关闭在线支付日志。
+    """
 
     payment = "CashPayment"
     name = "货到付款"
 
     def pay(self, pay_log: PayLog) -> dict:
-        ret = self.notify({"log_no": pay_log.log_no, "trade_no": f"OFFLINE{now_ts()}"})
-        if ret["code"] != 0:
-            return ret
-        return ok({"log_no": pay_log.log_no, "gateway_url": f"/pay/gateway/{pay_log.log_no}/"},
-                  "线下支付已确认")
+        order_ids = self.order_ids(pay_log)
+        orders = list(Order.objects.filter(id__in=order_ids))
+        if not orders:
+            return fail("订单不存在")
+        if any(order.status in (5, 6) for order in orders):
+            return fail("订单已取消或关闭，不能发起支付")
+
+        now = now_ts()
+        with transaction.atomic():
+            for order in orders:
+                if order.pay_status != 0:
+                    continue
+                original_status = order.status
+                order.is_under_line = 1
+                if order.status <= 1:
+                    order.status = 2
+                    order.confirm_time = order.confirm_time or now
+                order.upd_time = now
+                order.save(update_fields=["is_under_line", "status", "confirm_time", "upd_time"])
+                order_service.history_add(
+                    order.id, original_status, order.status, "线下支付下单，待商家收款", 0, "系统",
+                )
+                order_service.message_add(
+                    order.user_id, "订单已提交",
+                    f"订单 {order.order_no} 为线下支付，请按约定方式付款", order.id,
+                )
+            # 关闭在线支付日志，避免线下订单被在线回调重复处理
+            pay_log.status = 2
+            pay_log.save(update_fields=["status"])
+
+        first = orders[0]
+        return ok({
+            "log_no": pay_log.log_no,
+            "order_id": first.id,
+            "gateway_url": f"/order/pay/result/?order_id={first.id}",
+            "under_line": True,
+        }, "下单成功，请按线下支付方式付款")
 
     def notify(self, params: dict) -> dict:
         pay_log = self.log_by_no(params.get("log_no", ""))
         if not pay_log:
             return fail("支付日志不存在")
-        if pay_log.status == 1:
+        if self.log_state(pay_log) == "paid":
             return ok(msg="支付成功")
-        return self.mark_success(pay_log, trade_no=params.get("trade_no", "") or f"OFFLINE{now_ts()}")
+        return fail("线下支付订单请由后台确认收款")
 
 
 class FallbackGateway(MockGateway):

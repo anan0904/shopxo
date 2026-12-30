@@ -481,6 +481,9 @@ def order_close(order_id: int, creator_name: str = "管理员") -> dict:
         return fail("订单不存在")
     if order.status in (4, 5, 6):
         return fail("当前订单状态不可关闭")
+    # 已支付订单必须走退款：全额退款后由售后退款流程自动关闭，避免只关单不退款
+    if order.pay_status in (1, 3):
+        return fail("订单已支付，请通过售后/退款流程处理（全额退款后系统自动关闭订单）")
     with transaction.atomic():
         original = order.status
         order.status = 6
