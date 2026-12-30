@@ -164,6 +164,15 @@ shopxo/
 - **销量**：遵循 `common_goods_sales_count_inc_rules`（默认 1 = 收货时增加）。
 - **支付**：支付日志 `sxo_pay_log` + `sxo_pay_log_value` 关联订单；`/pay/notify/<payment>/` 与 `/api/pay/notify/<payment>/` 共用一套校验（真实渠道验签+金额校验，模拟支付校验会话用户与支付单归属），已支付回调幂等、已关闭支付单拒绝；成功后订单状态 → `2 待发货`、`pay_status=1`，加销量、写状态日志与站内消息。线下支付订单进入「待发货 + 未支付」，后台确认收款后才置为已支付。
 - **订单流转**：待确认 → 待付款 → 待发货 →（后台发货）待收货 →（用户收货）已完成；取消 `5`、关闭 `6` 均回滚库存；已支付订单不允许直接关闭，必须走售后退款（全额退款后自动关闭）。
+- **超时关单**：未支付订单超过 `common_order_auto_close_time` 分钟（后台「站点设置」可改，默认 30，0 表示关闭；也可用环境变量 `SHOPXO_ORDER_AUTO_CLOSE_MINUTES` 覆盖）自动关闭并释放预占库存，线下支付订单不参与。执行方式：
+
+```bash
+python manage.py order_auto_close            # 按站点配置执行
+python manage.py order_auto_close --dry-run   # 只查看将被关闭的订单
+
+# 建议 crontab 每分钟执行一次
+* * * * * cd /path/to/shopxo && python manage.py order_auto_close
+```
 - **站点开关**：`home_site_web_state=0` 时前台展示关闭页，后台仍可访问（中间件实现）。
 
 ### 已实现功能

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import os
 import random
 import time
 from decimal import Decimal
@@ -40,6 +41,8 @@ STATUS_TEXT = {
 }
 PAY_STATUS_TEXT = {0: "待支付", 1: "已支付", 2: "已退款", 3: "部分退款"}
 SYSTEM_NAME = "系统"
+# 未支付订单超时自动关闭（分钟），0 表示关闭该功能
+AUTO_CLOSE_MINUTES_DEFAULT = 30
 
 
 def status_text(status: int) -> str:
@@ -522,8 +525,66 @@ def order_close(order_id: int, creator_name: str = "管理员") -> dict:
     return ok(msg="订单关闭成功")
 
 
+# --------------------------------------------------------------------------
+# 超时未支付自动关闭（释放预占库存）
+# --------------------------------------------------------------------------
+def auto_close_minutes() -> int:
+    """超时关单分钟数：优先环境变量，其次站点配置，<=0 表示不启用。"""
+    env = os.environ.get("SHOPXO_ORDER_AUTO_CLOSE_MINUTES", "").strip()
+    if env:
+        return max(0, safe_int(env, AUTO_CLOSE_MINUTES_DEFAULT))
+    return max(0, config_service.get_int("common_order_auto_close_time", AUTO_CLOSE_MINUTES_DEFAULT))
+
+
+def _auto_close_one(order: Order, minutes: int) -> dict:
+    """关闭单笔超时订单：条件更新状态、回滚预占库存、写日志与站内消息。"""
+    now = now_ts()
+    original_status = order.status
+    with transaction.atomic():
+        updated = Order.objects.filter(
+            id=order.id, status__in=(0, 1), pay_status=0
+        ).update(status=6, close_time=now, upd_time=now)
+        if not updated:
+            return fail("订单状态已变化")
+        order.refresh_from_db()
+        history_add(order.id, original_status, 6, f"超时 {minutes} 分钟未支付，系统自动关闭", 0, SYSTEM_NAME)
+        inventory_rollback(order)
+        message_add(
+            order.user_id, "订单已自动关闭",
+            f"订单 {order.order_no} 超过 {minutes} 分钟未支付，已自动关闭并释放库存", order.id,
+        )
+    return ok({"order_id": order.id})
+
+
+def order_auto_close(timeout_minutes: int | None = None, limit: int = 200) -> dict:
+    """批量关闭超时未支付订单（供管理命令/定时任务调用）。"""
+    minutes = auto_close_minutes() if timeout_minutes is None else safe_int(timeout_minutes, 0)
+    if minutes <= 0:
+        return ok({"closed": 0, "order_ids": []}, "未启用订单超时自动关闭")
+
+    deadline = now_ts() - minutes * 60
+    candidates = (
+        Order.objects.filter(status__in=(0, 1), pay_status=0, add_time__lte=deadline)
+        .exclude(is_under_line=1)  # 线下支付订单等待商家收款，不做超时关闭
+        .order_by("id")[:max(1, limit)]
+    )
+    closed, skipped = [], []
+    for order in candidates:
+        ret = _auto_close_one(order, minutes)
+        if ret["code"] == 0:
+            closed.append(order.id)
+        else:
+            skipped.append(order.id)
+    return ok({
+        "closed": len(closed),
+        "order_ids": closed,
+        "skipped": skipped,
+        "timeout_minutes": minutes,
+    }, f"已自动关闭 {len(closed)} 笔超时未支付订单")
+
+
 def order_delete(order_id: int, user_id: int) -> dict:
-    order = Order.objects.filter(id=int(order_id), user_id=user_id).first()
+    order = Order.objects.filter(id=safe_int(order_id), user_id=user_id).first()
     if not order:
         return fail("订单不存在")
     if order.status not in (4, 5, 6):

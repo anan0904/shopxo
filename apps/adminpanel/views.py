@@ -611,6 +611,8 @@ SETTING_KEYS = [
     ("common_shop_tel", "客服电话"),
     ("common_default_lang", "默认语言（zh-CN / en-US / zh-TW）"),
     ("common_aftersale_time", "售后申请时限（天）"),
+    ("common_order_auto_close_time", "未支付订单自动关闭（分钟，0 不启用）"),
+    ("common_sms_console_allow", "允许短信调试模式（1 允许，0 禁止，仅开发用）"),
     ("common_register_need_verify", "注册是否强制验证码（1 是，0 否）"),
 ]
 

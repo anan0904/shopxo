@@ -442,6 +442,54 @@ def main() -> int:
         GoodsSpecBase.objects.filter(id=spec_base.id).update(inventory=inv_snapshot[0])
         Goods.objects.filter(id=single_goods.id).update(inventory=inv_snapshot[1])
 
+    print("\n== 7.7 超时未支付自动关单 ==")
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    from services.common import now_ts as _now_ts
+
+    if single_goods:
+        timeout_base = GoodsSpecBase.objects.filter(goods_id=single_goods.id).first()
+        timeout_snapshot = timeout_base.inventory
+        GoodsSpecBase.objects.filter(id=timeout_base.id).update(inventory=5)
+        Goods.objects.filter(id=single_goods.id).update(inventory=5)
+        timeout_item = {
+            "goods_id": single_goods.id, "title": single_goods.title, "images": "",
+            "original_price": "1.00", "price": "1.00", "total_price": "1.00",
+            "spec": [], "spec_text": "", "stock": 1, "inventory_unit": "件",
+        }
+        created = order_service.create_order(user, [dict(timeout_item)], None, payment)
+        check("超时关单-订单已创建", created["code"] == 0, created["msg"])
+        timeout_id = created["data"]["order_id"]
+        timeout_base.refresh_from_db()
+        check("超时关单-下单已预占库存", timeout_base.inventory == 4, f"inventory={timeout_base.inventory}")
+
+        # 未超时的订单不应被关闭
+        ret = order_service.order_auto_close(30)
+        check("未超时订单不会被关闭", timeout_id not in ret["data"]["order_ids"], str(ret["data"]))
+
+        Order.objects.filter(id=timeout_id).update(add_time=_now_ts() - 3600)
+        ret = order_service.order_auto_close(30)
+        timeout_order = Order.objects.filter(id=timeout_id).first()
+        check("超时未支付订单被自动关闭", timeout_id in ret["data"]["order_ids"], str(ret["data"]))
+        check("超时订单状态为已关闭", timeout_order.status == 6 and timeout_order.pay_status == 0,
+              f"status={timeout_order.status}, pay_status={timeout_order.pay_status}")
+        timeout_base.refresh_from_db()
+        check("超时关单释放预占库存", timeout_base.inventory == 5, f"inventory={timeout_base.inventory}")
+        check("超时关单写入状态日志",
+              OrderStatusHistory.objects.filter(order_id=timeout_id).exists())
+
+        buffer = StringIO()
+        Order.objects.filter(id=timeout_id).update(status=1, add_time=_now_ts() - 3600)
+        call_command("order_auto_close", minutes=30, stdout=buffer)
+        check("管理命令可执行自动关单", "超时未支付订单" in buffer.getvalue(), buffer.getvalue().strip()[:60])
+
+        ret = order_service.order_auto_close(0)
+        check("超时分钟数为 0 时功能关闭", ret["data"]["closed"] == 0, ret["msg"])
+        GoodsSpecBase.objects.filter(id=timeout_base.id).update(inventory=timeout_snapshot)
+        Goods.objects.filter(id=single_goods.id).update(inventory=timeout_snapshot)
+
     resp = admin.post("/admin/order/operate/", {
         "action": "delivery", "id": order.id, "express_id": 1, "express_number": "SF1234567890",
         "csrfmiddlewaretoken": csrf(admin),

@@ -12,6 +12,7 @@ from django.core.management.base import BaseCommand
 from apps.core.models import Article, ArticleCategory
 from apps.order.models import Payment
 from apps.user.models import User, UserAddress
+from services import config as config_service
 from services.common import now_ts
 from services.user import pwd_encrypt, random_salt
 
@@ -156,3 +157,16 @@ class Command(BaseCommand):
                 is_enable=1, is_header=0, is_footer=0, add_time=now, upd_time=now,
             )
             self.stdout.write("自定义页面已创建")
+
+        # 演示环境默认值：未支付订单 30 分钟自动关单、允许短信调试模式
+        defaults = {
+            "common_order_auto_close_time": "30",
+            "common_sms_console_allow": "1",
+        }
+        created = []
+        for only_tag, value in defaults.items():
+            if not config_service.get(only_tag):
+                config_service.set_value(only_tag, value)
+                created.append(only_tag)
+        if created:
+            self.stdout.write(f"站点配置默认值已写入：{', '.join(created)}")
