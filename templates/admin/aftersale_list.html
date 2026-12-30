@@ -1,0 +1,50 @@
+{% extends "admin/base.html" %}
+{% block title %}售后管理{% endblock %}
+{% block page_title %}售后管理{% endblock %}
+{% block m_aftersale %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title"><h3>售后工单（sxo_order_aftersale）</h3></div>
+    <form method="get" class="filter-bar">
+        <select name="status">
+            <option value="all">全部状态</option>
+            {% for key, name in status_text_map.items %}
+                <option value="{{ key }}" {% if status == key|stringformat:'s' %}selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+        </select>
+        <input type="text" name="keyword" value="{{ keyword }}" placeholder="订单号 / 原因">
+        <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+    </form>
+    <table class="table">
+        <thead><tr>
+            <th style="width:70px">ID</th><th style="width:170px">订单号</th><th>商品 / 原因</th>
+            <th style="width:80px">数量</th><th style="width:100px">退款金额</th>
+            <th style="width:90px">状态</th><th style="width:150px">申请时间</th><th style="width:110px">操作</th>
+        </tr></thead>
+        <tbody>
+        {% for row in rows %}
+            <tr>
+                <td>{{ row.aftersale.id }}</td>
+                <td class="muted">{{ row.aftersale.order_no }}</td>
+                <td>
+                    <div>{{ row.detail.title|default:"-" }}</div>
+                    <div class="muted" style="font-size:12px">{{ row.type_text }} · {{ row.aftersale.reason }}</div>
+                </td>
+                <td>{{ row.aftersale.number }}</td>
+                <td>¥ {{ row.aftersale.price }}</td>
+                <td>
+                    <span class="tag {% if row.aftersale.status == 3 %}tag-green{% elif row.aftersale.status == 4 %}tag-red{% elif row.aftersale.status == 5 %}tag{% else %}tag-orange{% endif %}">
+                        {{ row.status_text }}
+                    </span>
+                </td>
+                <td class="muted" style="font-size:12px">{{ row.aftersale.apply_time|date:"Y-m-d H:i" }}</td>
+                <td><a class="btn btn-sm btn-primary" href="/admin/aftersale/{{ row.aftersale.id }}/">处理</a></td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="8" class="muted">暂无售后工单</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% include "includes/pagination.html" %}
+</div>
+{% endblock %}

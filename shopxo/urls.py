@@ -74,6 +74,13 @@ urlpatterns = [
     path("user/favor/toggle/", user_views.favor_toggle, name="user_favor_toggle"),
     path("user/message/", user_views.message_list, name="user_message"),
 
+    # 售后 / 退款
+    path("user/aftersale/", order_views.aftersale_list, name="user_aftersale"),
+    path("user/aftersale/apply/", order_views.aftersale_apply, name="user_aftersale_apply"),
+    path("user/aftersale/cancel/", order_views.aftersale_cancel, name="user_aftersale_cancel"),
+    path("user/aftersale/delivery/", order_views.aftersale_delivery, name="user_aftersale_delivery"),
+    path("user/aftersale/<int:aftersale_id>/", order_views.aftersale_detail, name="user_aftersale_detail"),
+
     # ---------------------------------------------------------------- 后台
     path("admin/login/", admin_views.login_view, name="admin_login"),
     path("admin/logout/", admin_views.logout_view, name="admin_logout"),
@@ -94,6 +101,9 @@ urlpatterns = [
     path("admin/order/", admin_views.order_list, name="admin_order"),
     path("admin/order/<int:order_id>/", admin_views.order_detail, name="admin_order_detail"),
     path("admin/order/operate/", admin_views.order_operate, name="admin_order_operate"),
+    path("admin/aftersale/", admin_views.aftersale_list, name="admin_aftersale"),
+    path("admin/aftersale/operate/", admin_views.aftersale_operate, name="admin_aftersale_operate"),
+    path("admin/aftersale/<int:aftersale_id>/", admin_views.aftersale_detail, name="admin_aftersale_detail"),
     path("admin/user/", admin_views.user_list, name="admin_user"),
     path("admin/user/status/", admin_views.user_status, name="admin_user_status"),
     path("admin/payment/", admin_views.payment_list, name="admin_payment"),

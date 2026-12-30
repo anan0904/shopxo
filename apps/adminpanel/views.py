@@ -533,6 +533,58 @@ SETTING_KEYS = [
 ]
 
 
+# --------------------------------------------------------------------------
+# 售后 / 退款
+# --------------------------------------------------------------------------
+@admin_login_required
+def aftersale_list(request):
+    from services import aftersale as aftersale_service
+
+    status = request.GET.get("status", "all")
+    keyword = (request.GET.get("keyword") or "").strip()
+    queryset = aftersale_service.admin_queryset(status=status, keyword=keyword)
+    page_data = paginate(queryset, request.GET.get("page", 1), page_size_default())
+    return render(request, "admin/aftersale_list.html", {
+        "page_data": page_data,
+        "rows": [aftersale_service.detail_data(row) for row in page_data["data"]],
+        "status": status,
+        "keyword": keyword,
+        "status_text_map": aftersale_service.STATUS_TEXT,
+    })
+
+
+@admin_login_required
+def aftersale_detail(request, aftersale_id):
+    from services import aftersale as aftersale_service
+
+    row = aftersale_service.OrderAftersale.objects.filter(id=int(aftersale_id)).first()
+    if not row:
+        return render(request, "admin/error.html", {"message": "售后单不存在"})
+    data = aftersale_service.detail_data(row)
+    data["refundments"] = aftersale_service.REFUNDMENT_TEXT
+    return render(request, "admin/aftersale_detail.html", data)
+
+
+@admin_login_required
+@require_POST
+def aftersale_operate(request):
+    from services import aftersale as aftersale_service
+
+    action = request.POST.get("action", "")
+    aftersale_id = request.POST.get("id", 0)
+    admin = request.admin
+    admin_name = admin.username if admin else "管理员"
+    refundment = request.POST.get("refundment")
+    ret = aftersale_service.admin_operate(
+        aftersale_id, action, admin_name,
+        (request.POST.get("refuse_reason") or "").strip(),
+        int(refundment) if str(refundment or "").isdigit() else None,
+    )
+    if is_ajax(request):
+        return json_response(ret)
+    return HttpResponseRedirect(f"/admin/aftersale/{aftersale_id}/")
+
+
 @admin_login_required
 def setting(request):
     message = ""

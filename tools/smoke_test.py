@@ -21,7 +21,15 @@ django.setup()
 from django.test.utils import setup_test_environment  # noqa: E402
 
 from apps.goods.models import Goods, GoodsSpecBase  # noqa: E402
-from apps.order.models import Order, OrderStatusHistory, PayLog, Payment  # noqa: E402
+from apps.order.models import (  # noqa: E402
+    Order,
+    OrderAftersale,
+    OrderDetail,
+    OrderStatusHistory,
+    PayLog,
+    Payment,
+    RefundLog,
+)
 from apps.user.models import User, UserAddress  # noqa: E402
 
 setup_test_environment()
@@ -252,6 +260,64 @@ def main() -> int:
     order.refresh_from_db()
     check("确认收货成功", resp.status_code == 302 and order.status == 4, f"status={order.status}")
     check("订单详情可访问", client.get(f"/user/order/{order.id}/").status_code == 200)
+
+    print("\n== 8.1 售后 / 退款工单 ==")
+    detail = OrderDetail.objects.filter(order_id=order.id).order_by("id").first()
+    check("售后申请页可访问",
+          client.get(f"/user/aftersale/apply/?order_detail_id={detail.id}").status_code == 200)
+
+    resp = client.post("/user/aftersale/apply/", {
+        "order_detail_id": detail.id, "type": 1, "number": 99,
+        "reason": "商品质量问题", "csrfmiddlewaretoken": csrf(client),
+    })
+    check("超出可退数量被拦截", resp.status_code == 200 and "最多可退" in resp.content.decode())
+
+    resp = client.post("/user/aftersale/apply/", {
+        "order_detail_id": detail.id, "type": 1, "number": 1,
+        "reason": "商品质量问题", "msg": "收到商品有破损", "csrfmiddlewaretoken": csrf(client),
+    })
+    check("提交退货退款申请", resp.status_code == 302, getattr(resp, "url", ""))
+    aftersale = OrderAftersale.objects.filter(user_id=user.id).order_by("-id").first()
+    check("售后单创建成功", aftersale is not None and aftersale.status == 0,
+          f"status={getattr(aftersale, 'status', None)}")
+    check("售后列表可访问", client.get("/user/aftersale/").status_code == 200)
+    check("售后详情可访问", client.get(f"/user/aftersale/{aftersale.id}/").status_code == 200)
+
+    resp = client.post("/user/aftersale/cancel/", {"id": aftersale.id, "csrfmiddlewaretoken": csrf(client)})
+    aftersale.refresh_from_db()
+    check("用户取消售后", resp.status_code == 302 and aftersale.status == 5, f"status={aftersale.status}")
+
+    resp = client.post("/user/aftersale/apply/", {
+        "order_detail_id": detail.id, "type": 0, "number": 1,
+        "reason": "不喜欢/不想要", "csrfmiddlewaretoken": csrf(client),
+    })
+    check("提交仅退款申请", resp.status_code == 302, getattr(resp, "url", ""))
+    aftersale = OrderAftersale.objects.filter(user_id=user.id).order_by("-id").first()
+
+    check("后台售后列表可访问", admin.get("/admin/aftersale/").status_code == 200)
+    check("后台售后详情可访问", admin.get(f"/admin/aftersale/{aftersale.id}/").status_code == 200)
+    admin.post("/admin/aftersale/operate/", {
+        "id": aftersale.id, "action": "agree", "refundment": 0, "csrfmiddlewaretoken": csrf(admin),
+    })
+    aftersale.refresh_from_db()
+    order.refresh_from_db()
+    check("后台同意仅退款", aftersale.status == 3, f"status={aftersale.status}")
+    check("订单退款金额已回写", float(order.refund_price) > 0, f"refund_price={order.refund_price}")
+    check("订单支付状态为部分退款", order.pay_status == 3, f"pay_status={order.pay_status}")
+    check("退款日志已生成", RefundLog.objects.filter(business_id=order.id).exists())
+
+    # 剩余数量继续申请，后台拒绝
+    client.post("/user/aftersale/apply/", {
+        "order_detail_id": detail.id, "type": 0, "number": 1,
+        "reason": "其他原因", "csrfmiddlewaretoken": csrf(client),
+    })
+    aftersale = OrderAftersale.objects.filter(user_id=user.id).order_by("-id").first()
+    admin.post("/admin/aftersale/operate/", {
+        "id": aftersale.id, "action": "refuse", "refuse_reason": "不符合退款条件",
+        "csrfmiddlewaretoken": csrf(admin),
+    })
+    aftersale.refresh_from_db()
+    check("后台拒绝售后", aftersale.status == 4, f"status={aftersale.status}")
 
     print("\n== 9. 接口（JSON） ==")
     api = Client()

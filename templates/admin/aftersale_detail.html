@@ -1,0 +1,108 @@
+{% extends "admin/base.html" %}
+{% block title %}售后处理 #{{ aftersale.id }}{% endblock %}
+{% block page_title %}售后处理 #{{ aftersale.id }}{% endblock %}
+{% block m_aftersale %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title">
+        <h3>售后单信息</h3>
+        <a class="btn btn-sm" href="/admin/aftersale/">返回列表</a>
+    </div>
+    <table class="table">
+        <tr><th style="width:140px">订单号</th><td><a href="/admin/order/{{ order.id }}/">{{ aftersale.order_no }}</a></td>
+            <th style="width:120px">当前状态</th><td>{{ status_text }}</td></tr>
+        <tr><th>售后类型</th><td>{{ type_text }}</td><th>退款方式</th><td>{{ refundment_text }}</td></tr>
+        <tr><th>商品</th><td>{{ detail.title|default:"-" }}</td><th>退款数量</th><td>{{ aftersale.number }}</td></tr>
+        <tr><th>退款金额</th><td>¥ {{ aftersale.price }}</td><th>申请时间</th><td>{{ aftersale.apply_time|date:"Y-m-d H:i" }}</td></tr>
+        <tr><th>申请原因</th><td colspan="3">{{ aftersale.reason }}</td></tr>
+        <tr><th>问题描述</th><td colspan="3">{{ aftersale.msg|default:"-" }}</td></tr>
+        {% if aftersale.refuse_reason %}
+            <tr><th>拒绝原因</th><td colspan="3" style="color:#cf1322">{{ aftersale.refuse_reason }}</td></tr>
+        {% endif %}
+        <tr><th>退货物流</th><td colspan="3">{{ aftersale.express_name|default:"-" }} {{ aftersale.express_number }}</td></tr>
+    </table>
+</div>
+
+{% if can_audit %}
+<div class="card">
+    <div class="card-title"><h3>处理操作</h3></div>
+    <div class="form-grid">
+        <form method="post" action="/admin/aftersale/operate/">
+            {% csrf_token %}
+            <input type="hidden" name="id" value="{{ aftersale.id }}">
+            <input type="hidden" name="action" value="agree">
+            <div class="form-row">
+                <label>退款方式</label>
+                <select name="refundment">
+                    {% for key, name in refundments.items %}
+                        <option value="{{ key }}" {% if aftersale.refundment == key %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-row">
+                <button class="btn btn-primary" type="submit">
+                    {% if aftersale.type == 1 %}同意退货（等待用户寄回）{% else %}同意并退款{% endif %}
+                </button>
+            </div>
+        </form>
+        <form method="post" action="/admin/aftersale/operate/">
+            {% csrf_token %}
+            <input type="hidden" name="id" value="{{ aftersale.id }}">
+            <input type="hidden" name="action" value="refuse">
+            <div class="form-row">
+                <label>拒绝原因</label>
+                <input type="text" name="refuse_reason" placeholder="请填写拒绝原因" value="{{ aftersale.refuse_reason }}">
+            </div>
+            <div class="form-row"><button class="btn btn-danger" type="submit">拒绝申请</button></div>
+        </form>
+    </div>
+    {% if aftersale.status == 1 or aftersale.status == 2 %}
+        <form method="post" action="/admin/aftersale/operate/" class="mt-16">
+            {% csrf_token %}
+            <input type="hidden" name="id" value="{{ aftersale.id }}">
+            <input type="hidden" name="action" value="receive">
+            <button class="btn btn-primary" type="submit">确认收到退货并退款</button>
+        </form>
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-title"><h3>处理进度</h3></div>
+    <table class="table">
+        <thead><tr><th style="width:160px">时间</th><th style="width:200px">状态变化</th><th>描述</th><th style="width:120px">操作人</th></tr></thead>
+        <tbody>
+        {% for row in history %}
+            <tr>
+                <td class="muted" style="font-size:12px">{{ row.add_time|date:"Y-m-d H:i" }}</td>
+                <td class="muted" style="font-size:12px">{{ row.original_status|default:"-" }} → {{ row.new_status }}</td>
+                <td>{{ row.msg }}</td>
+                <td class="muted" style="font-size:12px">{{ row.creator_name }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="4" class="muted">暂无记录</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if refund_logs %}
+<div class="card">
+    <div class="card-title"><h3>退款日志（sxo_refund_log）</h3></div>
+    <table class="table">
+        <thead><tr><th style="width:70px">ID</th><th style="width:120px">退款金额</th><th style="width:120px">支付方式</th><th>描述</th><th style="width:160px">时间</th></tr></thead>
+        <tbody>
+        {% for log in refund_logs %}
+            <tr>
+                <td>{{ log.id }}</td>
+                <td>¥ {{ log.refund_price }}</td>
+                <td class="muted">{{ log.payment_name|default:log.payment }}</td>
+                <td class="muted" style="font-size:12px">{{ log.msg }}</td>
+                <td class="muted" style="font-size:12px">{{ log.add_time|date:"Y-m-d H:i" }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}

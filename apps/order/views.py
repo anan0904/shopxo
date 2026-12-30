@@ -1,4 +1,4 @@
-"""下单/支付视图（原 app/index/controller/Buy.php、Order.php、Pay.php）。"""
+"""下单/支付/售后视图（原 app/index/controller/Buy.php、Order.php、Pay.php、OrderAftersale.php）。"""
 from __future__ import annotations
 
 import json
@@ -7,8 +7,9 @@ from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.views.decorators.http import require_POST
 
-from apps.order.models import Order, PayLog
+from apps.order.models import Order, OrderAftersale, OrderDetail, PayLog
 from apps.user.models import UserAddress
+from services import aftersale as aftersale_service
 from services import buy as buy_service
 from services import order as order_service
 from services import pay as pay_service
@@ -19,6 +20,8 @@ from services.common import (
     json_response,
     login_required,
     ok,
+    paginate,
+    page_size_default,
     spec_load,
 )
 
@@ -166,3 +169,104 @@ def order_pay_result(request):
     order_id = request.GET.get("order_id", "")
     order = Order.objects.filter(id=int(order_id), user_id=request.user.id).first() if str(order_id).isdigit() else None
     return render(request, "order_pay_result.html", {"order": order})
+
+
+# --------------------------------------------------------------------------
+# 售后 / 退款
+# --------------------------------------------------------------------------
+@login_required
+def aftersale_list(request):
+    status = request.GET.get("status", "all")
+    queryset = aftersale_service.user_queryset(request.user.id, status=status)
+    page_data = paginate(queryset, request.GET.get("page", 1), page_size_default())
+    rows = [aftersale_service.detail_data(a) for a in page_data["data"]]
+    return render(request, "user_aftersale.html", {
+        "page_data": page_data,
+        "rows": rows,
+        "status": status,
+        "status_text_map": aftersale_service.STATUS_TEXT,
+    })
+
+
+@login_required
+def aftersale_apply(request):
+    detail_id = request.GET.get("order_detail_id") or request.POST.get("order_detail_id")
+    detail, order = _aftersale_target(request.user.id, detail_id)
+    context = {
+        "detail": detail,
+        "order": order,
+        "error": "",
+        "reasons": aftersale_service.REASONS,
+        "max_number": _remain_number(detail),
+    }
+
+    if request.method == "POST":
+        ret = aftersale_service.apply(
+            request.user,
+            detail_id,
+            request.POST.get("type", 0),
+            request.POST.get("number", 1),
+            request.POST.get("reason", ""),
+            request.POST.get("msg", ""),
+            request.POST.get("images", ""),
+            request.POST.get("refundment", 0),
+        )
+        if ret["code"] != 0:
+            context["error"] = ret["msg"]
+            return render(request, "user_aftersale_apply.html", context)
+        return HttpResponseRedirect(f"/user/aftersale/{ret['data']['id']}/")
+
+    if not detail:
+        return render(request, "error.html", {"message": "订单商品不存在"})
+    allowed, reason = aftersale_service.can_apply(order)
+    if not allowed:
+        context["error"] = reason
+    return render(request, "user_aftersale_apply.html", context)
+
+
+def _aftersale_target(user_id: int, detail_id):
+    """返回（订单明细, 所属订单）。"""
+    from apps.order.models import OrderDetail
+
+    detail = OrderDetail.objects.filter(id=int(detail_id or 0)).first()
+    if not detail:
+        return None, None
+    order = Order.objects.filter(id=detail.order_id, user_id=user_id).first()
+    if not order:
+        return None, None
+    return detail, order
+
+
+def _remain_number(detail) -> int:
+    if not detail:
+        return 0
+    return max(0, int(detail.buy_number) - aftersale_service._refunded_number(detail.id))
+
+
+@login_required
+def aftersale_detail(request, aftersale_id):
+    aftersale = OrderAftersale.objects.filter(
+        id=int(aftersale_id), user_id=request.user.id
+    ).first()
+    if not aftersale:
+        return render(request, "404.html", status=404)
+    return render(request, "user_aftersale_detail.html", aftersale_service.detail_data(aftersale))
+
+
+@login_required
+def aftersale_cancel(request):
+    ret = aftersale_service.cancel(request.user.id, request.POST.get("id", 0))
+    if is_ajax(request):
+        return json_response(ret)
+    return HttpResponseRedirect(request.POST.get("referer") or "/user/aftersale/")
+
+
+@login_required
+def aftersale_delivery(request):
+    ret = aftersale_service.delivery(
+        request.POST.get("id", 0), request.user.id,
+        request.POST.get("express_name", ""), request.POST.get("express_number", ""),
+    )
+    if is_ajax(request):
+        return json_response(ret)
+    return HttpResponseRedirect(f"/user/aftersale/{request.POST.get('id', 0)}/")

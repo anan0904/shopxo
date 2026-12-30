@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}退款/售后 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="user-layout">
+    {% include "includes/user_menu.html" with active="aftersale" %}
+    <section>
+        <div class="panel">
+            <div class="panel-title">
+                <h3>退款 / 售后</h3>
+                <div class="muted" style="font-size:12px">售后时限：{{ page_data.total }} 条记录</div>
+            </div>
+            <div class="filter-tabs">
+                <a href="/user/aftersale/" class="{% if status == 'all' %}active{% endif %}">全部</a>
+                {% for key, name in status_text_map.items %}
+                    <a href="/user/aftersale/?status={{ key }}" class="{% if status == key|stringformat:'s' %}active{% endif %}">{{ name }}</a>
+                {% endfor %}
+            </div>
+
+            {% for row in rows %}
+                <div class="order-card">
+                    <div class="order-head">
+                        <div>
+                            <span class="muted" style="font-size:12px">售后单 #{{ row.aftersale.id }}</span>
+                            <span class="muted" style="font-size:12px">订单号：{{ row.aftersale.order_no }}</span>
+                        </div>
+                        <span class="tag {% if row.aftersale.status == 3 %}tag-green{% elif row.aftersale.status == 4 %}tag-red{% elif row.aftersale.status == 5 %}tag{% else %}tag-orange{% endif %}">
+                            {{ row.status_text }}
+                        </span>
+                    </div>
+                    <div class="order-body">
+                        <div style="flex:1">
+                            <div>{{ row.detail.title|default:"订单商品" }}</div>
+                            <div class="muted" style="font-size:12px">
+                                {{ row.type_text }} · 退款数量 {{ row.aftersale.number }} · 退款金额
+                                <strong class="price">¥ {{ row.aftersale.price }}</strong>
+                            </div>
+                            <div class="muted" style="font-size:12px">原因：{{ row.aftersale.reason }}</div>
+                            {% if row.aftersale.refuse_reason %}
+                                <div style="font-size:12px;color:#cf1322">拒绝原因：{{ row.aftersale.refuse_reason }}</div>
+                            {% endif %}
+                        </div>
+                        <div class="text-right">
+                            <a class="btn btn-sm" href="/user/aftersale/{{ row.aftersale.id }}/">查看详情</a>
+                        </div>
+                    </div>
+                </div>
+            {% empty %}
+                <div class="empty">暂无售后记录</div>
+            {% endfor %}
+            {% include "includes/pagination.html" %}
+        </div>
+    </section>
+</div>
+{% endblock %}

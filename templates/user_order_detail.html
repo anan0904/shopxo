@@ -38,6 +38,9 @@
                         <div class="text-right" style="width:120px">
                             <div class="price">¥ {{ item.price|floatformat:2 }}</div>
                             <div class="muted">× {{ item.buy_number }}</div>
+                            {% if order.pay_status == 1 and order.status >= 2 and order.status <= 4 %}
+                                <a class="btn btn-sm mt-8" href="/user/aftersale/apply/?order_detail_id={{ item.id }}">申请售后</a>
+                            {% endif %}
                         </div>
                     </div>
                 {% endfor %}

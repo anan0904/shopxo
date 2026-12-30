@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}申请售后 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="user-layout">
+    {% include "includes/user_menu.html" with active="aftersale" %}
+    <section>
+        <div class="panel">
+            <div class="panel-title">
+                <h3>申请售后</h3>
+                <a class="more" href="/user/orders/">返回订单列表 ›</a>
+            </div>
+            {% if error %}<div class="alert" style="color:#cf1322">{{ error }}</div>{% endif %}
+            {% if detail %}
+                <div class="order-items">
+                    <div class="item">
+                        <img src="{{ detail.images|default:'/static/images/goods-placeholder.svg' }}" alt="{{ detail.title }}">
+                        <div style="flex:1">
+                            <div>{{ detail.title }}</div>
+                            <div class="muted" style="font-size:12px">购买数量：{{ detail.buy_number }}，可退数量：{{ max_number }}</div>
+                        </div>
+                        <div class="price">¥ {{ detail.total_price }}</div>
+                    </div>
+                </div>
+                <form method="post" class="mt-16">
+                    {% csrf_token %}
+                    <input type="hidden" name="order_detail_id" value="{{ detail.id }}">
+                    <div class="form-row">
+                        <label>售后类型</label>
+                        <label style="margin-right:18px"><input type="radio" name="type" value="0" checked style="width:auto"> 仅退款</label>
+                        <label><input type="radio" name="type" value="1" style="width:auto"> 退货退款</label>
+                    </div>
+                    <div class="form-row">
+                        <label>退款数量</label>
+                        <input type="number" name="number" value="{{ max_number }}" min="1" max="{{ max_number }}">
+                    </div>
+                    <div class="form-row">
+                        <label>申请原因</label>
+                        <select name="reason">
+                            {% for reason in reasons %}
+                                <option value="{{ reason }}">{{ reason }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label>退款方式</label>
+                        <select name="refundment">
+                            <option value="0">原路退回</option>
+                            <option value="1">退至钱包</option>
+                            <option value="2">手动处理</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label>问题描述</label>
+                        <textarea name="msg" rows="4" placeholder="请补充说明遇到的问题"></textarea>
+                    </div>
+                    <button class="btn btn-primary" type="submit">提交申请</button>
+                </form>
+            {% endif %}
+        </div>
+    </section>
+</div>
+{% endblock %}
