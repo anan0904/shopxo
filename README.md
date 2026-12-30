@@ -34,8 +34,8 @@ python manage.py seed_demo
 python manage.py runserver 0.0.0.0:8000
 ```
 
-依赖说明：`Django` 为必需；`cryptography`（支付宝/微信签名与回调解密）与 `qrcode`（微信扫码支付二维码）为可选依赖，
-未安装时真实渠道自动回退为模拟支付，演示链路不受影响。
+依赖说明：`Django` 为必需；`cryptography`（支付宝/微信签名与回调解密）、`qrcode` + `Pillow`（微信扫码支付二维码 PNG 输出）为可选依赖，
+未安装时真实渠道自动回退为模拟支付，演示链路不受影响（缺少 `Pillow` 时 `/pay/qrcode/<log_no>/` 会因 `No module named PIL` 报错，请按 `requirements.txt` 安装）。
 
 ### 生产环境配置
 
@@ -173,10 +173,50 @@ shopxo/
 ```bash
 python manage.py order_auto_close            # 按站点配置执行
 python manage.py order_auto_close --dry-run   # 只查看将被关闭的订单
-
-# 建议 crontab 每分钟执行一次
-* * * * * cd /path/to/shopxo && python manage.py order_auto_close
 ```
+
+> **部署必做**：超时关单依赖外部调度触发，未配置 cron / systemd timer 时该机制不会自动执行。
+> cron 示例（每分钟）：
+>
+> ```bash
+> * * * * * cd /path/to/shopxo && /path/to/venv/bin/python manage.py order_auto_close >> /var/log/shopxo-order-close.log 2>&1
+> ```
+>
+> systemd timer 示例：
+>
+> ```ini
+> # /etc/systemd/system/shopxo-order-close.service
+> [Unit]
+> Description=ShopXO 超时未支付订单自动关闭
+> After=network.target
+>
+> [Service]
+> Type=oneshot
+> WorkingDirectory=/path/to/shopxo
+> Environment=SHOPXO_DEBUG=0
+> Environment=SHOPXO_SECRET_KEY=替换为生产密钥
+> ExecStart=/path/to/venv/bin/python manage.py order_auto_close
+> ```
+>
+> ```ini
+> # /etc/systemd/system/shopxo-order-close.timer
+> [Unit]
+> Description=每分钟执行 ShopXO 超时关单
+>
+> [Timer]
+> OnBootSec=2min
+> OnUnitActiveSec=1min
+> AccuracySec=30s
+>
+> [Install]
+> WantedBy=timers.target
+> ```
+>
+> ```bash
+> sudo systemctl daemon-reload
+> sudo systemctl enable --now shopxo-order-close.timer
+> systemctl list-timers shopxo-order-close.timer
+> ```
 - **站点开关**：`home_site_web_state=0` 时前台展示关闭页，后台仍可访问（中间件实现）。
 
 ### 已实现功能

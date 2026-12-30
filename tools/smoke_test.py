@@ -179,6 +179,22 @@ def main() -> int:
     check("匿名不可读取微信扫码页", anon_pay.get(f"/pay/wechat/{pay_log.log_no}/").status_code == 403)
     check("匿名不可读取支付二维码", anon_pay.get(f"/pay/qrcode/{pay_log.log_no}/").status_code == 403)
 
+    import json as _qr_json
+
+    qr_log = PayLog.objects.create(
+        log_no=f"QR{pay_log.log_no}", user_id=user.id, payment="WeChat", payment_name="微信支付",
+        status=0, total_price="1.00",
+        request_params=_qr_json.dumps({"code_url": "weixin://wxpay/bizpayurl?pr=smoketest"},
+                                      ensure_ascii=False),
+        add_time=pay_log.add_time,
+    )
+    qr_resp = client.get(f"/pay/qrcode/{qr_log.log_no}/")
+    check("支付二维码接口返回图片",
+          qr_resp.status_code == 200 and qr_resp.get("Content-Type", "").startswith("image/"),
+          f"{qr_resp.status_code} {qr_resp.get('Content-Type')}")
+    check("支付二维码内容非空", len(qr_resp.content) > 100, f"{len(qr_resp.content)} bytes")
+    qr_log.delete()
+
     resp = client.post(f"/pay/notify/{payment.payment}/", {
         "log_no": pay_log.log_no,
         "trade_no": f"MOCK{pay_log.log_no}",
