@@ -224,7 +224,8 @@ python manage.py order_auto_close --dry-run   # 只查看将被关闭的订单
 - 规则：仅已支付（含部分退款）订单可申请；数量不超过可退数量；时限由 `common_aftersale_time`（默认 15 天）控制；
   退款写入 `sxo_refund_log`，并按「部分/全部」回写订单 `refund_price`、`pay_status`、`returned_quantity`，全额退款的未发货订单自动关闭。
 - 全过程写入 `sxo_order_aftersale_status_history`，并给用户推送站内消息。
-- **真实渠道退款限制**：支付宝/微信等已配置的真实渠道**未接入渠道退款 API**，后台同意退款时会被拦截并提示；
+- **真实渠道退款限制**：支付宝/微信等真实渠道**未接入渠道退款 API**，后台同意退款时会被拦截并提示；
+  判定依据是 `sxo_pay_log` 记录的**历史支付渠道**（不受插件停用/配置变更影响，`fallback_mock=true` 的模拟回退单除外）；
   需先在渠道后台原路退款，再把退款方式选择「手动处理」确认，此时 `sxo_refund_log.return_params` 记为
   `{"mode": "manual", "real_channel": true}`，仅做记账。后台售后处理页会显著提示该限制。
 

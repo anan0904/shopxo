@@ -266,10 +266,13 @@ def _refund(aftersale: OrderAftersale, original_status: int, new_status: int, ms
 
     payment = Payment.objects.filter(id=order.payment_id).first() if order.payment_id else None
     pay_log = _find_pay_log(order.id)
-    channel = (payment.payment if payment else "") or (pay_log.payment if pay_log else "")
+    # 渠道以支付日志记录的历史渠道为准：插件停用或配置变更后仍能识别真实渠道交易
+    channel = (pay_log.payment if pay_log else "") or (payment.payment if payment else "")
     # 真实渠道（支付宝/微信）退款 API 尚未接入：默认阻止，避免把真实交易按模拟渠道记账；
     # 运营需先在渠道后台原路退款，再把退款方式改为「手动处理」确认。
-    real_channel = bool(channel) and pay_service.is_real_channel(channel) and pay_service.channel_configured(channel)
+    real_channel = _real_channel_paid(pay_log, channel) if pay_log else (
+        bool(channel) and pay_service.is_real_channel(channel) and pay_service.channel_configured(channel)
+    )
     manual = int(aftersale.refundment or 0) == 2
     if real_channel and not manual:
         return fail(
@@ -354,17 +357,40 @@ def _find_pay_log(order_id: int) -> PayLog | None:
     return PayLog.objects.filter(id=value.pay_log_id).first()
 
 
-def refund_channel_state(order: Order | None) -> tuple[str, str, bool]:
-    """订单退款渠道：返回 (渠道标记, 渠道名称, 是否为已配置的真实渠道)。
+def _pay_log_fallback(pay_log: PayLog | None) -> bool:
+    """支付日志是否记录了「未配置渠道回退模拟支付」。"""
+    if not pay_log:
+        return False
+    try:
+        data = json.loads(pay_log.request_params or "{}")
+    except (TypeError, ValueError):
+        return False
+    return bool(data.get("fallback_mock"))
 
-    真实渠道且已配置时，系统无法自动原路退款，后台需提示运营手动处理。
+
+def _real_channel_paid(pay_log: PayLog | None, channel: str) -> bool:
+    """按支付日志的历史渠道判定是否为真实渠道支付（受当前插件配置影响）。"""
+    if not channel or not pay_service.is_real_channel(channel):
+        return False
+    return not _pay_log_fallback(pay_log)
+
+
+def refund_channel_state(order: Order | None) -> tuple[str, str, bool]:
+    """订单退款渠道：返回 (渠道标记, 渠道名称, 是否为真实渠道支付)。
+
+    优先按支付日志的历史渠道判断，插件停用/改配置后仍能正确提示需人工退款。
     """
     if order is None:
         return "", "", False
     payment = Payment.objects.filter(id=order.payment_id).first() if order.payment_id else None
-    channel = payment.payment if payment else ""
-    name = payment.name if payment else ""
-    real = bool(channel) and pay_service.is_real_channel(channel) and pay_service.channel_configured(channel)
+    pay_log = _find_pay_log(order.id)
+    channel = (pay_log.payment if pay_log else "") or (payment.payment if payment else "")
+    name = payment.name if payment else (pay_log.payment_name if pay_log else "")
+    if not channel:
+        return "", "", False
+    if pay_log:
+        return channel, name, _real_channel_paid(pay_log, channel)
+    real = pay_service.is_real_channel(channel) and pay_service.channel_configured(channel)
     return channel, name, real
 
 

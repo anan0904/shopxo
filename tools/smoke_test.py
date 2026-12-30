@@ -640,6 +640,31 @@ def main() -> int:
         check("退款日志标记真实渠道人工退款",
               real_log is not None and '"mode": "manual"' in (real_log.return_params or ""),
               (real_log.return_params or "")[:80])
+
+        # N-05：按 pay_log 记录的历史渠道判定，插件停用/改配置后仍阻止真实渠道按 mock 记账
+        import json as _json
+
+        order_hist = create_unpaid_order(user, alipay, price="10.00", prefix="HIST")
+        order_hist.status = 2
+        order_hist.pay_status = 1
+        order_hist.confirm_time = order_hist.add_time
+        order_hist.save(update_fields=["status", "pay_status", "confirm_time"])
+        hist_ret = order_service.order_pay_log_create(user, [order_hist], alipay, "pc")
+        hist_pay_log = PayLog.objects.filter(log_no=hist_ret["data"]["log_no"]).first()
+        hist_pay_log.status = 1
+        hist_pay_log.request_params = _json.dumps({"payment": "Alipay", "fallback_mock": False})
+        hist_pay_log.save(update_fields=["status", "request_params"])
+        as_hist = OrderAftersale.objects.create(
+            order_no=order_hist.order_no, order_id=order_hist.id, user_id=user.id,
+            status=0, type=0, refundment=0, number=1, price="1.00",
+            reason="历史渠道测试", add_time=order_hist.add_time, upd_time=order_hist.add_time,
+        )
+        with mock_lib.patch.object(aftersale_service.pay_service, "channel_configured", return_value=False):
+            ret = aftersale_service.admin_operate(as_hist.id, "agree", "管理员")
+            _ch, _nm, hist_real = aftersale_service.refund_channel_state(order_hist)
+        check("按历史支付渠道阻止真实渠道退款（插件已停用）",
+              ret["code"] != 0 and "手动处理" in ret["msg"], ret["msg"])
+        check("后台按历史渠道标记需人工退款", hist_real is True, f"real={hist_real}")
     else:
         check("真实渠道退款默认被阻止", False, "缺少 Alipay 支付方式")
 
