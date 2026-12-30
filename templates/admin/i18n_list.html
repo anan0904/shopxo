@@ -1,0 +1,150 @@
+{% extends "admin/base.html" %}
+{% block title %}多语言维护{% endblock %}
+{% block page_title %}多语言维护{% endblock %}
+{% block m_i18n %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title">
+        <h3>翻译记录（sxo_i18n_value）</h3>
+        <form method="post" action="/admin/i18n/seed/" style="display:inline">
+            {% csrf_token %}
+            <button class="btn btn-sm" type="submit">补齐内置语言包</button>
+        </form>
+    </div>
+    <form method="get" class="form-grid-3">
+        <div class="form-row">
+            <label>语言</label>
+            <select name="lang">
+                <option value="">全部语言</option>
+                {% for item in langs %}
+                    <option value="{{ item.code }}" {% if item.code == lang %}selected{% endif %}>{{ item.name }}（{{ item.code }}）</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-row">
+            <label>数据表</label>
+            <select name="table_name">
+                <option value="">全部</option>
+                {% for name in tables %}
+                    <option value="{{ name }}" {% if name == table_name %}selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-row">
+            <label>关键字（字段/内容）</label>
+            <input type="text" name="keyword" value="{{ keyword }}">
+        </div>
+        <div class="form-row">
+            <button class="btn btn-primary" type="submit">筛选</button>
+        </div>
+    </form>
+    <p class="muted" style="font-size:12px">
+        当前默认语言：<strong>{{ default_lang }}</strong>
+        ｜ 语言包统一存放在 <code>{{ lang_pack }}</code> 表名下，业务翻译使用业务表名 + 业务 ID + 字段名。
+    </p>
+</div>
+
+<div class="card">
+    <div class="card-title"><h3>新增 / 覆盖翻译</h3></div>
+    <form method="post" action="/admin/i18n/save/" class="form-grid">
+        {% csrf_token %}
+        <div class="form-row">
+            <label>语言</label>
+            <select name="lang">
+                {% for item in langs %}
+                    <option value="{{ item.code }}" {% if item.code == default_lang %}selected{% endif %}>{{ item.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-row">
+            <label>数据表（语言包填 {{ lang_pack }}）</label>
+            <input type="text" name="table_name" value="{{ table_name|default:lang_pack }}">
+        </div>
+        <div class="form-row">
+            <label>业务 ID（语言包填 0）</label>
+            <input type="text" name="business_id" value="0">
+        </div>
+        <div class="form-row">
+            <label>字段名 / 语言键</label>
+            <input type="text" name="field" placeholder="nav_home 或 title">
+        </div>
+        <div class="form-row" style="grid-column:1 / span 2">
+            <label>翻译内容</label>
+            <textarea name="value" rows="3"></textarea>
+        </div>
+        <div class="form-row" style="grid-column:1 / span 2">
+            <button class="btn btn-primary" type="submit">保存翻译</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-title">
+        <h3>翻译列表（共 {{ page_data.total }} 条）</h3>
+        <form method="post" action="/admin/i18n/default/" style="display:flex;gap:8px;align-items:center">
+            {% csrf_token %}
+            <select name="lang">
+                {% for item in langs %}
+                    <option value="{{ item.code }}" {% if item.code == default_lang %}selected{% endif %}>{{ item.name }}</option>
+                {% endfor %}
+            </select>
+            <button class="btn btn-sm" type="submit">设为默认语言</button>
+        </form>
+    </div>
+    <table class="table">
+        <thead><tr><th style="width:70px">ID</th><th style="width:80px">语言</th><th style="width:150px">数据表</th><th style="width:70px">业务ID</th><th style="width:150px">字段</th><th>翻译内容</th><th style="width:90px">操作</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+            <tr data-row="{{ row.id }}" data-lang="{{ row.lang }}" data-table="{{ row.table_name }}"
+                data-field="{{ row.field }}" data-bid="{{ row.business_id }}">
+                <td>{{ row.id }}</td>
+                <td>{{ row.lang }}</td>
+                <td class="muted">{{ row.table_name }}</td>
+                <td>{{ row.business_id }}</td>
+                <td class="muted">{{ row.field }}</td>
+                <td><input type="text" data-value="{{ row.id }}" value="{{ row.value }}" style="width:100%;padding:4px 6px;border:1px solid #e5e5e5;border-radius:4px"></td>
+                <td>
+                    <button class="btn btn-sm" data-save="{{ row.id }}">保存</button>
+                    <button class="btn btn-sm btn-danger" data-del="{{ row.id }}">删除</button>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="7" class="muted">暂无翻译记录，可点击「补齐内置语言包」初始化</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% include "includes/pagination.html" %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+function post(url, body) {
+    return fetch(url, {
+        method: 'POST',
+        headers: {'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/x-www-form-urlencoded',
+                  'X-Requested-With': 'XMLHttpRequest'},
+        body: new URLSearchParams(body).toString(),
+    }).then(r => r.json());
+}
+document.querySelectorAll('[data-save]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const id = btn.dataset.save;
+        const tr = btn.closest('tr');
+        const input = document.querySelector('[data-value="' + id + '"]');
+        post('/admin/i18n/save/', {
+            lang: tr.dataset.lang, table_name: tr.dataset.table,
+            field: tr.dataset.field, business_id: tr.dataset.bid,
+            value: input.value
+        }).then(r => alert(r.msg));
+    });
+});
+document.querySelectorAll('[data-del]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        if (!confirm('确认删除该翻译记录？')) return;
+        post('/admin/i18n/delete/', {id: btn.dataset.del}).then(r => {
+            if (r.code === 0) location.reload(); else alert(r.msg);
+        });
+    });
+});
+</script>
+{% endblock %}

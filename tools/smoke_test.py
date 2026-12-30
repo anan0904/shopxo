@@ -63,6 +63,23 @@ def main() -> int:
     check("搜索页可访问", client.get(f"/search/?keyword={goods.title[:4]}").status_code == 200)
     check("商品详情可访问", client.get(f"/goods/{goods.id}/").status_code == 200)
 
+    print("\n== 1.1 多语言 ==")
+    from services import i18n as i18n_service
+
+    check("语言包-英文翻译", i18n_service.t("nav_home", "en-US") == "Home",
+          i18n_service.t("nav_home", "en-US"))
+    lang_client = Client()
+    resp = lang_client.get("/lang/en-US/?next=/")
+    check("语言切换跳转", resp.status_code == 302, getattr(resp, "url", ""))
+    html = lang_client.get("/").content.decode()
+    check("前台展示英文语言包", "Home" in html and "Categories" in html)
+    i18n_service.save_value("en-US", "goods", goods.id, "title", "Demo Goods EN")
+    check("业务字段翻译生效",
+          i18n_service.business("en-US", "goods", goods.id, "title", goods.title) == "Demo Goods EN")
+    check("商品详情展示翻译标题", "Demo Goods EN" in lang_client.get(f"/goods/{goods.id}/").content.decode())
+    lang_client.get("/lang/zh-CN/?next=/")
+    check("切回默认语言", "首页" in lang_client.get("/").content.decode())
+
     print("\n== 2. 用户登录 ==")
     client.get("/user/login/")
     resp = client.post("/user/login/", {
@@ -160,6 +177,25 @@ def main() -> int:
     plugin_service.enable("alipay", True)
     codes = [p.payment for p in pay_service.available_payments()]
     check("启用后渠道恢复", "Alipay" in codes, ",".join(codes))
+
+    print("\n== 7.2 多语言维护 ==")
+    check("多语言维护页可访问", admin.get("/admin/i18n/").status_code == 200)
+    ret = admin.post("/admin/i18n/save/", {
+        "lang": "en-US", "table_name": "lang_pack", "business_id": 0,
+        "field": "smoke_key", "value": "Smoke Value", "csrfmiddlewaretoken": csrf(admin),
+    }, HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()
+    check("新增翻译成功", ret["code"] == 0, ret["msg"])
+    i18n_service.clear_cache()
+    check("新增翻译可读取", i18n_service.t("smoke_key", "en-US") == "Smoke Value")
+    from apps.core.models import I18nValue
+
+    row = I18nValue.objects.filter(lang="en-US", table_name="lang_pack", field="smoke_key").first()
+    ret = admin.post("/admin/i18n/delete/", {"id": row.id, "csrfmiddlewaretoken": csrf(admin)},
+                     HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()
+    check("删除翻译成功", ret["code"] == 0, ret["msg"])
+    ret = admin.post("/admin/i18n/default/", {"lang": "zh-CN", "csrfmiddlewaretoken": csrf(admin)},
+                     HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()
+    check("设置默认语言成功", ret["code"] == 0, ret["msg"])
 
     resp = admin.post("/admin/order/operate/", {
         "action": "delivery", "id": order.id, "express_id": 1, "express_number": "SF1234567890",

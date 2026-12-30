@@ -47,6 +47,8 @@ button, input, select, textarea { font-family: inherit; font-size: 14px; }
 .topbar a { color: #bbb; }
 .topbar a:hover { color: #fff; }
 .topbar .links { display: flex; gap: 16px; }
+.topbar .lang-switch { display: inline-flex; gap: 8px; padding-left: 12px; border-left: 1px solid #444; }
+.topbar .lang-switch a.active { color: #fff; font-weight: 600; }
 
 .header { background: #fff; }
 .header .wrap { display: flex; align-items: center; gap: 24px; height: 92px; }

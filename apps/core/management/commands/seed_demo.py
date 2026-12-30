@@ -53,6 +53,11 @@ class Command(BaseCommand):
 
         self.stdout.write(f"内置插件已同步：{sync_builtin()} 个")
 
+        # 多语言：补齐内置语言包（已存在的记录不覆盖）
+        from services.i18n import seed_all
+
+        self.stdout.write(f"内置语言包已补齐：{seed_all()} 条")
+
         user, created = User.objects.get_or_create(
             username="demo",
             defaults={

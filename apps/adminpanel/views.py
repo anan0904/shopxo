@@ -551,3 +551,84 @@ def setting(request):
             "value": config_service.get(key, ""),
         })
     return render(request, "admin/setting.html", {"rows": rows, "message": message, "success": success})
+
+
+# --------------------------------------------------------------------------
+# 多语言维护（sxo_i18n_value）
+# --------------------------------------------------------------------------
+@admin_login_required
+def i18n_list(request):
+    from services import i18n as i18n_service
+
+    lang = request.GET.get("lang", "")
+    table_name = request.GET.get("table_name", "")
+    keyword = (request.GET.get("keyword") or "").strip()
+    queryset = i18n_service.rows(lang, table_name, keyword)
+    page_data = paginate(queryset, request.GET.get("page", 1), 50)
+    default_lang = config_service.get("common_default_lang", i18n_service.DEFAULT_LANG)
+    return render(request, "admin/i18n_list.html", {
+        "page_data": page_data,
+        "rows": page_data["data"],
+        "langs": i18n_service.languages(),
+        "tables": i18n_service.table_options(),
+        "lang": lang,
+        "table_name": table_name,
+        "keyword": keyword,
+        "default_lang": default_lang,
+        "lang_pack": i18n_service.LANG_PACK,
+        "query": request.GET.urlencode(),
+    })
+
+
+@admin_login_required
+@require_POST
+def i18n_save(request):
+    from services import i18n as i18n_service
+
+    lang = (request.POST.get("lang") or "").strip()
+    table_name = (request.POST.get("table_name") or "").strip()
+    field = (request.POST.get("field") or "").strip()
+    value = request.POST.get("value", "")
+    business_id = request.POST.get("business_id") or 0
+    if not i18n_service.is_valid(lang):
+        return json_response({"code": -1, "msg": "语言标识不合法", "data": None})
+    if not table_name or not field:
+        return json_response({"code": -1, "msg": "数据表与字段名不能为空", "data": None})
+    try:
+        business_id = int(business_id)
+    except (TypeError, ValueError):
+        business_id = 0
+    i18n_service.save_value(lang, table_name, business_id, field, value)
+    return json_response(ok({"lang": lang, "table_name": table_name, "field": field}, "保存成功"))
+
+
+@admin_login_required
+@require_POST
+def i18n_delete(request):
+    from services import i18n as i18n_service
+
+    if not i18n_service.delete_value(request.POST.get("id", 0)):
+        return json_response({"code": -1, "msg": "翻译记录不存在", "data": None})
+    return json_response(ok(msg="删除成功"))
+
+
+@admin_login_required
+@require_POST
+def i18n_default(request):
+    from services import i18n as i18n_service
+
+    lang = (request.POST.get("lang") or "").strip()
+    if not i18n_service.is_valid(lang):
+        return json_response({"code": -1, "msg": "语言标识不合法", "data": None})
+    i18n_service.set_default_lang(lang)
+    return json_response(ok({"lang": lang}, "默认语言已更新"))
+
+
+@admin_login_required
+@require_POST
+def i18n_seed(request):
+    """补齐内置语言包（已存在的记录不覆盖）。"""
+    from services import i18n as i18n_service
+
+    count = i18n_service.seed_all()
+    return json_response(ok({"count": count}, f"已补齐 {count} 条内置翻译"))

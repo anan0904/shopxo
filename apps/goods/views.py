@@ -87,6 +87,12 @@ def detail(request, goods_id):
         return render(request, "404.html", status=404)
 
     goods = data["goods"]
+    # 业务数据多语言：优先取 sxo_i18n_value 中当前语言的标题/简介，未翻译则用原文
+    from services import i18n as i18n_service
+
+    lang = i18n_service.current(request)
+    goods.title = i18n_service.business(lang, "goods", goods.id, "title", goods.title)
+    goods.simple_desc = i18n_service.business(lang, "goods", goods.id, "simple_desc", goods.simple_desc)
     # 访问统计（原系统 GoodsBrowse 记录浏览）
     GoodsBrowse.objects.create(goods_id=goods.id, user_id=getattr(request, "shop_user", None).id if getattr(request, "shop_user", None) else 0,
                                access_count=1, add_time=now_ts(), upd_time=now_ts())

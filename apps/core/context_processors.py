@@ -1,10 +1,11 @@
-"""模板全局上下文：站点配置、导航、分类、购物车数量、登录用户。"""
+"""模板全局上下文：站点配置、导航、分类、购物车数量、登录用户、语言。"""
 from __future__ import annotations
 
 from apps.core.models import Navigation
 from services import cart as cart_service
 from services import config as config_service
 from services import goods as goods_service
+from services import i18n as i18n_service
 from services.common import attachment_url
 
 
@@ -21,9 +22,13 @@ def shop_context(request):
         for n in Navigation.objects.filter(is_show=1).order_by("sort", "id")[:10]
     ]
 
+    lang = i18n_service.current(request)
     return {
         "shop_user": user,
         "cart_total": cart_total,
+        "lang": lang,
+        "langs": i18n_service.languages(),
+        "lang_name": i18n_service.lang_name(lang),
         "site": {
             "title": config_service.get("home_seo_site_title", "ShopXO 商城"),
             "keywords": config_service.get("home_seo_site_keywords", ""),

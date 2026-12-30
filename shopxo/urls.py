@@ -19,6 +19,7 @@ from apps.user import views as user_views
 urlpatterns = [
     # ---------------------------------------------------------------- 前台
     path("", core_views.home, name="home"),
+    path("lang/<str:code>/", core_views.set_lang, name="set_lang"),
     path("category/", goods_views.category, name="category"),
     path("category/<int:category_id>/", goods_views.category, name="category_detail"),
     path("search/", goods_views.search, name="search"),
@@ -100,6 +101,13 @@ urlpatterns = [
     path("admin/plugin/operate/", plugin_views.plugin_operate, name="admin_plugin_operate"),
     path("admin/plugin/sync/", plugin_views.plugin_sync, name="admin_plugin_sync"),
     path("admin/plugin/config/<str:code>/", plugin_views.plugin_config, name="admin_plugin_config"),
+
+    # 多语言维护
+    path("admin/i18n/", admin_views.i18n_list, name="admin_i18n"),
+    path("admin/i18n/save/", admin_views.i18n_save, name="admin_i18n_save"),
+    path("admin/i18n/delete/", admin_views.i18n_delete, name="admin_i18n_delete"),
+    path("admin/i18n/default/", admin_views.i18n_default, name="admin_i18n_default"),
+    path("admin/i18n/seed/", admin_views.i18n_seed, name="admin_i18n_seed"),
 
     # ---------------------------------------------------------------- 接口
     path("api/goods/list/", api_views.goods_list, name="api_goods_list"),

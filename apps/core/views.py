@@ -1,12 +1,13 @@
-"""前台公共页面：首页、文章、异常页（原 app/index/controller/Index.php、Article.php）。"""
+"""前台公共页面：首页、文章、语言切换、异常页（原 app/index/controller/Index.php、Article.php）。"""
 from __future__ import annotations
 
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 
 from apps.core.models import Article, ArticleCategory, Slider
 from services import config as config_service
 from services import goods as goods_service
+from services import i18n as i18n_service
 from services.common import attachment_url, paginate, page_size_default
 
 
@@ -74,6 +75,15 @@ def article_detail(request, article_id):
         "cover": attachment_url(article.cover),
         "recommends": Article.objects.filter(is_enable=1).exclude(id=article.id).order_by("-id")[:5],
     })
+
+
+def set_lang(request, code):
+    """语言切换：写入 session 后回跳来源页面，非法语言回退默认语言。"""
+    i18n_service.set_lang(request, code)
+    next_url = request.GET.get("next") or "/"
+    if not str(next_url).startswith("/") or str(next_url).startswith("//"):
+        next_url = "/"
+    return HttpResponseRedirect(next_url)
 
 
 def closed(request):

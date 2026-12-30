@@ -1,5 +1,5 @@
-{% load static %}<!DOCTYPE html>
-<html lang="zh-CN">
+{% load static shop_i18n %}<!DOCTYPE html>
+<html lang="{{ lang|default:'zh-CN' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,17 +14,23 @@
 {% csrf_token %}
 <div class="topbar">
     <div class="wrap">
-        <div>欢迎来到 {{ site.name }}！</div>
+        <div>{% t "welcome" %} {{ site.name }}！</div>
         <div class="links">
             {% if shop_user %}
                 <a href="/user/">{{ shop_user.nickname|default:shop_user.username }}</a>
-                <a href="/user/orders/">我的订单</a>
-                <a href="/user/logout/">退出</a>
+                <a href="/user/orders/">{% t "my_orders" %}</a>
+                <a href="/user/logout/">{% t "logout" %}</a>
             {% else %}
-                <a href="/user/login/">登录</a>
-                <a href="/user/register/">注册</a>
+                <a href="/user/login/">{% t "login" %}</a>
+                <a href="/user/register/">{% t "register" %}</a>
             {% endif %}
-            <a href="/admin/">管理后台</a>
+            <span class="lang-switch">
+                {% for l in langs %}
+                    <a href="/lang/{{ l.code }}/?next={{ request.get_full_path|urlencode }}"
+                       class="{% if l.code == lang %}active{% endif %}">{{ l.name }}</a>
+                {% endfor %}
+            </span>
+            <a href="/admin/">{% t "admin" %}</a>
         </div>
     </div>
 </div>
@@ -36,22 +42,22 @@
             <span>{{ site.name }}</span>
         </a>
         <form class="search-box" action="/search/" method="get">
-            <input type="text" name="keyword" placeholder="搜索商品名称、型号、关键字" value="{{ keyword|default:'' }}">
-            <button type="submit">搜索</button>
+            <input type="text" name="keyword" placeholder="{% t 'search_placeholder' %}" value="{{ keyword|default:'' }}">
+            <button type="submit">{% t "search" %}</button>
         </form>
         <div class="header-actions">
-            <a href="/user/favor/">我的收藏</a>
-            <a class="cart-link" href="/cart/">购物车 <strong data-cart-total>{{ cart_total }}</strong></a>
+            <a href="/user/favor/">{% t "favorites" %}</a>
+            <a class="cart-link" href="/cart/">{% t "cart" %} <strong data-cart-total>{{ cart_total }}</strong></a>
         </div>
     </div>
 </header>
 
 <nav class="nav-bar">
     <div class="wrap">
-        <a href="/" class="{% block nav_home %}{% endblock %}">首页</a>
-        <a href="/category/">全部分类</a>
-        <a href="/brand/">品牌专区</a>
-        <a href="/article/">商城资讯</a>
+        <a href="/" class="{% block nav_home %}{% endblock %}">{% t "nav_home" %}</a>
+        <a href="/category/">{% t "nav_category" %}</a>
+        <a href="/brand/">{% t "nav_brand" %}</a>
+        <a href="/article/">{% t "nav_article" %}</a>
         {% for nav in navs %}
             <a href="{{ nav.url }}" {% if nav.is_new_window_open == 1 %}target="_blank"{% endif %}>{{ nav.name }}</a>
         {% endfor %}
