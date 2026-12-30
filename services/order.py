@@ -10,7 +10,7 @@ import time
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 
 from apps.goods.models import Goods, GoodsSpecBase, Warehouse
 from apps.order.models import (
@@ -108,32 +108,47 @@ def inventory_log(order_id: int, detail: OrderDetail, original: int, new: int, o
     )
 
 
+class InventoryShortage(Exception):
+    """库存不足：在事务中抛出以回滚下单/发货。"""
+
+
 def inventory_deduct(order: Order, opt_type: str = "pay") -> dict:
-    """按订单明细扣减库存（规格基础值 + 商品总库存），写入库存变更日志。"""
+    """按订单明细扣减（或预占）库存，写入库存变更日志。
+
+    使用「条件更新 + 行锁语义」（inventory__gte 才更新）保证并发下不会超卖；
+    同一订单已存在未回滚的库存日志时直接跳过，避免支付/发货重复扣减。
+    """
     if config_service.get_int("common_is_deduction_inventory", 1) != 1:
         return ok(msg="未开启库存扣减")
+    if OrderGoodsInventoryLog.objects.filter(order_id=order.id, is_rollback=0).exists():
+        return ok(msg="库存已预占，无需重复扣减")
 
-    for detail in OrderDetail.objects.filter(order_id=order.id):
-        goods = Goods.objects.filter(id=detail.goods_id).first()
-        if not goods or goods.is_deduction_inventory != 1:
-            continue
-        spec = spec_load(detail.spec)
-        base, err = goods_service.spec_base_resolve(goods, spec)
-        if err or not base:
-            continue
-        spec_base = GoodsSpecBase.objects.filter(id=base["id"]).first()
-        if not spec_base:
-            continue
-        original = spec_base.inventory
-        new_inventory = max(0, original - detail.buy_number)
-        spec_base.inventory = new_inventory
-        spec_base.save(update_fields=["inventory"])
-
-        goods_original = goods.inventory
-        goods.inventory = max(0, goods_original - detail.buy_number)
-        goods.save(update_fields=["inventory"])
-        inventory_log(order.id, detail, original, new_inventory, order.status)
-
+    try:
+        with transaction.atomic():
+            for detail in OrderDetail.objects.filter(order_id=order.id):
+                goods = Goods.objects.filter(id=detail.goods_id).first()
+                if not goods or goods.is_deduction_inventory != 1:
+                    continue
+                spec = spec_load(detail.spec)
+                base, err = goods_service.spec_base_resolve(goods, spec)
+                if err or not base:
+                    continue
+                need = int(detail.buy_number)
+                updated = GoodsSpecBase.objects.filter(
+                    id=base["id"], inventory__gte=need
+                ).update(inventory=F("inventory") - need)
+                if not updated:
+                    raise InventoryShortage(f"商品「{goods.title}」库存不足")
+                Goods.objects.filter(id=goods.id, inventory__gte=need).update(
+                    inventory=F("inventory") - need
+                )
+                spec_base = GoodsSpecBase.objects.filter(id=base["id"]).first()
+                goods.refresh_from_db(fields=["inventory"])
+                inventory_log(
+                    order.id, detail, spec_base.inventory + need, spec_base.inventory, order.status,
+                )
+    except InventoryShortage as exc:
+        return fail(str(exc))
     return ok(msg="库存扣减成功")
 
 
@@ -291,9 +306,13 @@ def create_order(user: User, items: list, address: UserAddress | None, payment: 
             else:
                 history_add(order.id, "", status, "创建订单", 0, SYSTEM_NAME)
 
-            # 库存扣减规则：0=订单确认成功时扣减
-            if config_service.get_int("common_deduction_inventory_rules", 1) == 0 and status in (1, 2):
-                inventory_deduct(order, "confirm")
+            # 库存规则：0=下单确认时扣减，1=支付时扣减（这里统一在下单时预占，避免超卖），
+            # 2=发货时扣减（发货阶段做条件扣减校验）
+            rule = config_service.get_int("common_deduction_inventory_rules", 1)
+            if rule in (0, 1) and status in (1, 2):
+                result = inventory_deduct(order, "confirm" if rule == 0 else "pay")
+                if result["code"] != 0:
+                    raise InventoryShortage(result["msg"])
 
             if cart_ids:
                 from apps.cart.models import Cart
@@ -303,6 +322,8 @@ def create_order(user: User, items: list, address: UserAddress | None, payment: 
             message_add(user.id, "订单提交成功", f"订单号 {order.order_no}，金额 {total_price:.2f} 元", order.id)
             return ok({"order_id": order.id, "order_no": order.order_no, "total_price": total_price,
                        "status": order.status}, "提交成功")
+    except InventoryShortage as exc:
+        return fail(str(exc))
     except Exception as exc:  # noqa: BLE001
         return fail(f"订单提交失败：{exc}")
 
@@ -454,24 +475,29 @@ def order_delivery(order_id: int, express_id: int = 0, express_number: str = "",
     if express_number and not express_id:
         return fail("请选择快递公司")
 
-    with transaction.atomic():
-        order.status = 3
-        order.delivery_time = now_ts()
-        order.upd_time = now_ts()
-        order.save(update_fields=["status", "delivery_time", "upd_time"])
-        if express_number:
-            OrderExpress.objects.create(
-                order_id=order.id,
-                user_id=order.user_id,
-                express_id=int(express_id),
-                express_number=express_number,
-                note=note,
-                add_time=now_ts(),
-            )
-        if config_service.get_int("common_deduction_inventory_rules", 1) == 2:
-            inventory_deduct(order, "delivery")
-        history_add(order.id, 2, 3, "订单发货", 0, creator_name)
-        message_add(order.user_id, "订单已发货", f"订单 {order.order_no} 已发货", order.id)
+    try:
+        with transaction.atomic():
+            order.status = 3
+            order.delivery_time = now_ts()
+            order.upd_time = now_ts()
+            order.save(update_fields=["status", "delivery_time", "upd_time"])
+            if express_number:
+                OrderExpress.objects.create(
+                    order_id=order.id,
+                    user_id=order.user_id,
+                    express_id=int(express_id),
+                    express_number=express_number,
+                    note=note,
+                    add_time=now_ts(),
+                )
+            if config_service.get_int("common_deduction_inventory_rules", 1) == 2:
+                result = inventory_deduct(order, "delivery")
+                if result["code"] != 0:
+                    raise InventoryShortage(result["msg"])
+            history_add(order.id, 2, 3, "订单发货", 0, creator_name)
+            message_add(order.user_id, "订单已发货", f"订单 {order.order_no} 已发货", order.id)
+    except InventoryShortage as exc:
+        return fail(f"发货失败：{exc}")
     return ok(msg="发货成功")
 
 

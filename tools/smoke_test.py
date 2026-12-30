@@ -134,6 +134,7 @@ def main() -> int:
     check("确认页渲染成功", resp.status_code == 200)
 
     print("\n== 5. 提交订单 ==")
+    inventory_pre_order = base.inventory if base else 0
     resp = client.post("/order/create/", {
         "address_id": address.id if address else 0,
         "payment_id": payment.id,
@@ -147,6 +148,10 @@ def main() -> int:
     check("购物车已清空", Cart.objects.filter(user_id=user.id).count() == 0)
     check("订单明细已生成", order is not None and order.buy_number_count == 2)
     check("下单写入状态日志", OrderStatusHistory.objects.filter(order_id=order.id).exists())
+    if base:
+        base.refresh_from_db()
+        check("下单即预占库存（防超卖）", base.inventory == inventory_pre_order - 2,
+              f"{inventory_pre_order} -> {base.inventory}")
 
     print("\n== 6. 支付流程 ==")
     if base:
@@ -173,7 +178,7 @@ def main() -> int:
     check("支付日志状态为已支付", pay_log.status == 1)
     if base:
         base.refresh_from_db()
-        check("支付后库存已扣减", base.inventory == inventory_before - 2,
+        check("支付不重复扣减库存", base.inventory == inventory_before,
               f"{inventory_before} -> {base.inventory}")
 
     print("\n== 6.1 支付回调安全 ==")
@@ -405,6 +410,37 @@ def main() -> int:
         check(f"非法参数不 500：{url}", resp.status_code < 500, f"status={resp.status_code}")
     ret = client.get("/api/goods/list/?page=abc&page_size=xyz&category_id=abc&min_price=abc").json()
     check("接口非法参数返回正常数据", ret["code"] == 0 and ret["data"]["page"] == 1, str(ret["data"]["page"]))
+
+    print("\n== 7.6 库存预占与超卖防护 ==")
+    from services import order as order_service
+
+    single_row = (
+        GoodsSpecBase.objects.values("goods_id").annotate(n=Count("id")).filter(n=1).order_by("goods_id").first()
+    )
+    single_goods = Goods.objects.filter(id=single_row["goods_id"]).first() if single_row else None
+    check("存在单规格商品", single_goods is not None, f"id={getattr(single_goods, 'id', None)}")
+    if single_goods:
+        spec_base = GoodsSpecBase.objects.filter(goods_id=single_goods.id).first()
+        inv_snapshot = (spec_base.inventory, single_goods.inventory)
+        GoodsSpecBase.objects.filter(id=spec_base.id).update(inventory=1)
+        Goods.objects.filter(id=single_goods.id).update(inventory=1)
+        item = {
+            "goods_id": single_goods.id, "title": single_goods.title, "images": "",
+            "original_price": "1.00", "price": "1.00", "total_price": "1.00",
+            "spec": [], "spec_text": "", "stock": 1, "inventory_unit": "件",
+        }
+        first = order_service.create_order(user, [dict(item)], None, payment)
+        check("库存 1 时首单可下单", first["code"] == 0, first["msg"])
+        second = order_service.create_order(user, [dict(item)], None, payment)
+        check("库存不足时第二单被拒绝", second["code"] != 0 and "库存" in second["msg"], second["msg"])
+        spec_base.refresh_from_db()
+        check("下单即预占库存", spec_base.inventory == 0, f"inventory={spec_base.inventory}")
+        if first["code"] == 0:
+            order_service.order_cancel(first["data"]["order_id"], user.id)
+            spec_base.refresh_from_db()
+            check("取消订单回滚预占库存", spec_base.inventory == 1, f"inventory={spec_base.inventory}")
+        GoodsSpecBase.objects.filter(id=spec_base.id).update(inventory=inv_snapshot[0])
+        Goods.objects.filter(id=single_goods.id).update(inventory=inv_snapshot[1])
 
     resp = admin.post("/admin/order/operate/", {
         "action": "delivery", "id": order.id, "express_id": 1, "express_number": "SF1234567890",
