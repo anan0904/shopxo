@@ -65,6 +65,7 @@ python manage.py collectstatic --noinput
 | --- | --- |
 | 支付回调 | `/pay/notify/<channel>/` 与 `/api/pay/notify/<channel>/` 同一套校验：支付宝 RSA2 验签、微信平台证书验签（时间戳 5 分钟内、商户号/应用号匹配、AES-GCM 解密并校验金额）；模拟支付校验会话用户与支付单归属；重复回调幂等、已关闭支付单拒绝。**真实渠道未配置（含微信平台证书/公钥缺失）时一律拒收回调**，仅本站收银台带 `mock=1` 的模拟回调可用 |
 | 接口鉴权 | 业务写接口需登录会话 + CSRF Token（表单 `csrfmiddlewaretoken` 或请求头 `X-CSRFToken`）；仅支付回调、登录/注册/验证码发送保留 CSRF 豁免 |
+| 支付页面 | `/pay/gateway`、`/pay/wechat`、`/pay/qrcode/<log_no>/` 均校验支付单归属，未登录或非本人支付单返回 403，匿名无法读取支付信息与 `code_url` 二维码 |
 | 登录限速 | 同一「帐号 + IP」连续失败 5 次锁定 10 分钟（前台、后台、验证码登录均生效）；`services/security.py`。客户端 IP 默认只取 `REMOTE_ADDR`，仅当 `REMOTE_ADDR` 命中 `SHOPXO_TRUSTED_PROXIES`（可信反向代理）时才读取 `X-Forwarded-For`，防止伪造 XFF 绕过限速 |
 | 短信调试 | console 调试模式仅 `DEBUG=1` 或显式开启（`SHOPXO_SMS_DEBUG=1` / 后台 `common_sms_console_allow=1`）时可用，生产默认拒绝；`sxo_sms_log` 中验证码一律脱敏（如 `1***6`） |
 | 跳转安全 | 登录/注册回跳参数只接受站内相对路径，拦截 `//evil.com`、`http://...` 等开放重定向 |
@@ -218,6 +219,9 @@ python manage.py order_auto_close --dry-run   # 只查看将被关闭的订单
 - 规则：仅已支付（含部分退款）订单可申请；数量不超过可退数量；时限由 `common_aftersale_time`（默认 15 天）控制；
   退款写入 `sxo_refund_log`，并按「部分/全部」回写订单 `refund_price`、`pay_status`、`returned_quantity`，全额退款的未发货订单自动关闭。
 - 全过程写入 `sxo_order_aftersale_status_history`，并给用户推送站内消息。
+- **真实渠道退款限制**：支付宝/微信等已配置的真实渠道**未接入渠道退款 API**，后台同意退款时会被拦截并提示；
+  需先在渠道后台原路退款，再把退款方式选择「手动处理」确认，此时 `sxo_refund_log.return_params` 记为
+  `{"mode": "manual", "real_channel": true}`，仅做记账。后台售后处理页会显著提示该限制。
 
 ### DIY 装修
 

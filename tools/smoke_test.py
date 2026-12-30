@@ -577,6 +577,42 @@ def main() -> int:
     aftersale.refresh_from_db()
     check("后台拒绝售后", aftersale.status == 4, f"status={aftersale.status}")
 
+    print("\n== 8.2 真实渠道退款防误用 ==")
+    from unittest import mock as mock_lib
+
+    from services import aftersale as aftersale_service
+    from services import plugins as plugin_service
+
+    plugin_service.sync_builtin()
+    alipay = Payment.objects.filter(payment="Alipay").first()
+    if alipay:
+        order_real = create_unpaid_order(user, alipay, price="10.00", prefix="REAL")
+        order_real.status = 2
+        order_real.pay_status = 1
+        order_real.confirm_time = order_real.add_time
+        order_real.save(update_fields=["status", "pay_status", "confirm_time"])
+        as_real = OrderAftersale.objects.create(
+            order_no=order_real.order_no, order_id=order_real.id, user_id=user.id,
+            status=0, type=0, refundment=0, number=1, price="1.00",
+            reason="退款渠道测试", add_time=order_real.add_time, upd_time=order_real.add_time,
+        )
+        with mock_lib.patch.object(aftersale_service.pay_service, "channel_configured", return_value=True):
+            ret = aftersale_service.admin_operate(as_real.id, "agree", "管理员")
+        check("真实渠道退款默认被阻止", ret["code"] != 0 and "手动处理" in ret["msg"], ret["msg"])
+        as_real.refresh_from_db()
+        check("被阻止的退款不改售后状态", as_real.status == 0, f"status={as_real.status}")
+        as_real.refundment = 2
+        as_real.save(update_fields=["refundment"])
+        with mock_lib.patch.object(aftersale_service.pay_service, "channel_configured", return_value=True):
+            ret = aftersale_service.admin_operate(as_real.id, "agree", "管理员")
+        check("手动处理后可记账退款", ret["code"] == 0, ret["msg"])
+        real_log = RefundLog.objects.filter(business_id=order_real.id).order_by("-id").first()
+        check("退款日志标记真实渠道人工退款",
+              real_log is not None and '"mode": "manual"' in (real_log.return_params or ""),
+              (real_log.return_params or "")[:80])
+    else:
+        check("真实渠道退款默认被阻止", False, "缺少 Alipay 支付方式")
+
     print("\n== 9. 接口（JSON） ==")
     api = Client()
     check("接口-商品列表", api.get("/api/goods/list/").json()["code"] == 0)

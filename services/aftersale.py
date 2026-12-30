@@ -33,6 +33,7 @@ from apps.order.models import (
 )
 from services import config as config_service
 from services import order as order_service
+from services import pay as pay_service
 from services.common import fail, now_ts, ok, price_float, to_decimal
 
 STATUS_TEXT = {
@@ -265,6 +266,16 @@ def _refund(aftersale: OrderAftersale, original_status: int, new_status: int, ms
 
     payment = Payment.objects.filter(id=order.payment_id).first() if order.payment_id else None
     pay_log = _find_pay_log(order.id)
+    channel = (payment.payment if payment else "") or (pay_log.payment if pay_log else "")
+    # 真实渠道（支付宝/微信）退款 API 尚未接入：默认阻止，避免把真实交易按模拟渠道记账；
+    # 运营需先在渠道后台原路退款，再把退款方式改为「手动处理」确认。
+    real_channel = bool(channel) and pay_service.is_real_channel(channel) and pay_service.channel_configured(channel)
+    manual = int(aftersale.refundment or 0) == 2
+    if real_channel and not manual:
+        return fail(
+            f"「{payment.name if payment else channel}」为真实支付渠道，系统未接入渠道退款接口，"
+            "请先在渠道后台完成原路退款，再将退款方式改为「手动处理」后确认"
+        )
     now = now_ts()
     refund_price = to_decimal(aftersale.price)
 
@@ -311,9 +322,15 @@ def _refund(aftersale: OrderAftersale, original_status: int, new_status: int, ms
                 "number": aftersale.number,
             }, ensure_ascii=False),
             return_params=json.dumps({
-                "mode": "mock",
+                "mode": "manual" if real_channel else "mock",
+                "channel": channel,
+                "real_channel": real_channel,
                 "refund_price": str(refund_price),
-                "note": "退款已按模拟渠道记账，真实渠道可在此调用原路退款接口",
+                "note": (
+                    "真实支付渠道人工退款：系统仅记账，实际退款请在渠道后台操作"
+                    if real_channel else
+                    "退款已按模拟渠道记账，真实渠道可在此调用原路退款接口"
+                ),
             }, ensure_ascii=False),
             add_time=now,
         )
@@ -335,6 +352,20 @@ def _find_pay_log(order_id: int) -> PayLog | None:
     if not value:
         return None
     return PayLog.objects.filter(id=value.pay_log_id).first()
+
+
+def refund_channel_state(order: Order | None) -> tuple[str, str, bool]:
+    """订单退款渠道：返回 (渠道标记, 渠道名称, 是否为已配置的真实渠道)。
+
+    真实渠道且已配置时，系统无法自动原路退款，后台需提示运营手动处理。
+    """
+    if order is None:
+        return "", "", False
+    payment = Payment.objects.filter(id=order.payment_id).first() if order.payment_id else None
+    channel = payment.payment if payment else ""
+    name = payment.name if payment else ""
+    real = bool(channel) and pay_service.is_real_channel(channel) and pay_service.channel_configured(channel)
+    return channel, name, real
 
 
 # --------------------------------------------------------------------------

@@ -647,6 +647,10 @@ def aftersale_detail(request, aftersale_id):
         return render(request, "admin/error.html", {"message": "售后单不存在"})
     data = aftersale_service.detail_data(row)
     data["refundments"] = aftersale_service.REFUNDMENT_TEXT
+    order_row = aftersale_service.Order.objects.filter(id=row.order_id).first()
+    _channel, channel_name, real_channel = aftersale_service.refund_channel_state(order_row)
+    data["real_channel"] = real_channel
+    data["real_channel_name"] = channel_name or _channel
     return render(request, "admin/aftersale_detail.html", data)
 
 

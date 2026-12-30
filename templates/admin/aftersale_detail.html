@@ -26,6 +26,12 @@
 {% if can_audit %}
 <div class="card">
     <div class="card-title"><h3>处理操作</h3></div>
+    {% if real_channel %}
+        <p style="color:#cf1322;font-size:13px">
+            该订单通过真实支付渠道「{{ real_channel_name }}」支付，系统未接入渠道退款接口：
+            请先在渠道后台完成原路退款，再将退款方式改为「手动处理」后确认（仅记账）。
+        </p>
+    {% endif %}
     <div class="form-grid">
         <form method="post" action="/admin/aftersale/operate/">
             {% csrf_token %}
