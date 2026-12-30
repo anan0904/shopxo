@@ -64,7 +64,7 @@ python manage.py collectstatic --noinput
 | 项目 | 处理方式 |
 | --- | --- |
 | 支付回调 | `/pay/notify/<channel>/` 与 `/api/pay/notify/<channel>/` 同一套校验：支付宝 RSA2 验签、微信平台证书验签（时间戳 5 分钟内、商户号/应用号匹配、AES-GCM 解密并校验金额）；模拟支付校验会话用户与支付单归属；重复回调幂等、已关闭支付单拒绝。**真实渠道未配置（含微信平台证书/公钥缺失）时一律拒收回调**，仅本站收银台带 `mock=1` 的模拟回调可用 |
-| 接口鉴权 | 业务写接口需登录会话 + CSRF Token（表单 `csrfmiddlewaretoken` 或请求头 `X-CSRFToken`）；仅支付回调、登录/注册/验证码发送保留 CSRF 豁免 |
+| 接口鉴权 | 业务写接口需登录会话 + CSRF Token（表单 `csrfmiddlewaretoken` 或请求头 `X-CSRFToken`）；仅支付回调、登录/注册/验证码发送保留 CSRF 豁免。纯 API 客户端（APP/小程序）通过 `GET /api/csrf/` 获取 Token，缺少 Token 返回 403 + `code=-101` |
 | 支付页面 | `/pay/gateway`、`/pay/wechat`、`/pay/qrcode/<log_no>/` 均校验支付单归属，未登录或非本人支付单返回 403，匿名无法读取支付信息与 `code_url` 二维码 |
 | 登录限速 | 同一「帐号 + IP」连续失败 5 次锁定 10 分钟（前台、后台、验证码登录均生效）；`services/security.py`。客户端 IP 默认只取 `REMOTE_ADDR`，仅当 `REMOTE_ADDR` 命中 `SHOPXO_TRUSTED_PROXIES`（可信反向代理）时才读取 `X-Forwarded-For`，防止伪造 XFF 绕过限速 |
 | 短信调试 | console 调试模式仅 `DEBUG=1` 或显式开启（`SHOPXO_SMS_DEBUG=1` / 后台 `common_sms_console_allow=1`）时可用，生产默认拒绝；`sxo_sms_log` 中验证码一律脱敏（如 `1***6`） |
@@ -165,6 +165,7 @@ shopxo/
 - **库存扣减**：遵循配置 `common_deduction_inventory_rules`（0 下单确认 / 1 支付成功 / 2 发货），本库默认 `1`；为避免并发超卖，规则 0/1 在下单时即以「条件更新」预占库存（`inventory >= 购买数量` 才扣减），不足则整单回滚；规则 2 在发货时同样条件扣减校验。扣减写入 `sxo_order_goods_inventory_log`，取消/关闭/全额退款按日志回滚，支付阶段不会重复扣减。
 - **销量**：遵循 `common_goods_sales_count_inc_rules`（默认 1 = 收货时增加）。
 - **支付**：支付日志 `sxo_pay_log` + `sxo_pay_log_value` 关联订单；`/pay/notify/<payment>/` 与 `/api/pay/notify/<payment>/` 共用一套校验（真实渠道验签+金额校验，模拟支付校验会话用户与支付单归属），已支付回调幂等、已关闭支付单拒绝；成功后订单状态 → `2 待发货`、`pay_status=1`，加销量、写状态日志与站内消息。线下支付订单进入「待发货 + 未支付」，后台确认收款后才置为已支付。
+- **线下支付发货**：货到付款/门店付款订单默认允许「未确认收款即发货」；门店付款场景可在后台「站点设置」把 `common_under_line_delivery_need_pay` 设为 `1`，此时线下订单必须先「确认线下收款」才能发货（后台订单详情会给出提示）。
 - **订单流转**：待确认 → 待付款 → 待发货 →（后台发货）待收货 →（用户收货）已完成；取消 `5`、关闭 `6` 均回滚库存；已支付订单不允许直接关闭，必须走售后退款（全额退款后自动关闭）。
 - **超时关单**：未支付订单超过 `common_order_auto_close_time` 分钟（后台「站点设置」可改，默认 30，0 表示关闭；也可用环境变量 `SHOPXO_ORDER_AUTO_CLOSE_MINUTES` 覆盖）自动关闭并释放预占库存，线下支付订单不参与。执行方式：
 
@@ -183,7 +184,7 @@ python manage.py order_auto_close --dry-run   # 只查看将被关闭的订单
 
 后台：管理员登录（兼容原密码）、仪表盘统计、商品列表/筛选/新增/编辑/上下架/删除（含多规格价格库存维护）、分类管理、品牌管理、订单列表/详情/确认/发货（记录快递）/取消/关闭/线下收款确认、**售后工单列表/处理（同意退货、同意退款、拒绝、确认收货退款）**、用户列表与启停、支付方式启停、文章列表、**插件市场（安装/启停/卸载/配置）**、**DIY 装修（组件增删排序 + 实时预览 + 布局绑定）**、**主题素材、自定义页面**、**多语言维护（语言包 + 业务翻译）**、**短信/邮件日志**、站点设置（`sxo_config`）。
 
-接口：`/api/goods/list|detail|category|search`、`/api/cart/index|save|stock|delete`、`/api/buy/confirm`、`/api/order/create|list|detail|cancel|collect`、`/api/pay/index|notify/<payment>`、`/api/user/login|login/code|code/send|register|logout|info|address*`、`/api/index`。
+接口：`/api/goods/list|detail|category|search`、`/api/cart/index|save|stock|delete`、`/api/buy/confirm`、`/api/order/create|list|detail|cancel|collect`、`/api/pay/index|notify/<payment>`、`/api/user/login|login/code|code/send|register|logout|info|address*`、`/api/csrf/`（获取 CSRF Token）、`/api/index`。
 
 ### 未迁移部分（原样保留在 legacy/，可继续迭代）
 
@@ -206,7 +207,7 @@ python manage.py order_auto_close --dry-run   # 只查看将被关闭的订单
 | 渠道 | 配置项（后台插件配置） | 说明 |
 | --- | --- | --- |
 | 支付宝 | `app_id`、`merchant_private_key`、`alipay_public_key`、可选 `gateway`/`notify_url` | 电脑网站支付 `alipay.trade.page.pay`，RSA2 签名；回调验签 + APPID/金额校验 |
-| 微信支付 | `app_id`、`mch_id`、`merchant_serial_no`、`merchant_private_key`、`api_v3_key`、可选 `platform_public_key`/`notify_url` | APIv3 Native 扫码下单；回调平台证书验签 + AES-256-GCM 解密；`/pay/wechat/<log_no>/` 展示二维码 |
+| 微信支付 | `app_id`、`mch_id`、`merchant_serial_no`、`merchant_private_key`、`api_v3_key`、`platform_public_key`、可选 `notify_url` | APIv3 Native 扫码下单；回调平台证书验签 + AES-256-GCM 解密；`/pay/wechat/<log_no>/` 展示二维码。平台证书缺失时渠道视为未配置、回调一律拒收 |
 
 - **未配置密钥时自动回退模拟支付**，并在收银台/订单支付页提示「未配置，已回退模拟支付」，保证演示环境可完整跑通。
 - 回调地址：`/pay/notify/Alipay/`、`/pay/notify/WeChat/`（已 `csrf_exempt`，按渠道要求返回 `success` / `{"code":"SUCCESS"}`）。
@@ -250,12 +251,32 @@ python manage.py order_auto_close --dry-run   # 只查看将被关闭的订单
   强制校验由 `common_register_need_verify` 控制。
 - 后台：`/admin/notify/?tab=sms|email` 查看发送状态、失败原因与筛选。
 
+### 纯 API 客户端接入（APP / 小程序）
+
+写接口（`/api/cart/save/`、`/api/order/create/` 等）开启 CSRF 校验，请求需带 `X-CSRFToken` 请求头：
+
+```bash
+# 1) 获取 Token（响应同时下发 shopxo_csrftoken cookie）
+curl -c cookie.txt https://your-domain/api/csrf/
+# {"code":0,"data":{"csrf_token":"...","cookie_name":"shopxo_csrftoken","header_name":"X-CSRFToken"}}
+
+# 2) 登录（下发 session cookie）
+curl -b cookie.txt -c cookie.txt -d "accounts=demo&pwd=123456" https://your-domain/api/user/login/
+
+# 3) 写接口带上 Token（body 返回的 csrf_token 或 cookie 中的值）
+curl -b cookie.txt -H "X-CSRFToken: <csrf_token>" -d "goods_id=1&stock=1" https://your-domain/api/cart/save/
+```
+
+- 缺少 Token 时返回 HTTP 403 + `{"code":-101,"msg":"CSRF 校验失败，请刷新页面后重试"}`。
+- 只读接口（`GET /api/goods/*`、`/api/index/` 等）无需 Token；支付回调、登录/注册、验证码发送已豁免 CSRF。
+- APP/小程序需保存同一个 Cookie 容器（`shopxo_sessionid` + `shopxo_csrftoken`），否则会话与 Token 不匹配。
+
 ---
 
 ## 4. 开发提示
 
 - 修改/新增原系统数据表后重新生成模型：先更新 `legacy/config/shopxo.sql`，再执行
-  `python tools/generate_models.py`，然后 `python manage.py makemigrations`。
+  `python tools/generate_models.py`，然后执行 `python manage.py makemigrations`。
 - 重新灌数据：`python manage.py import_shopxo --flush`（清空后重建基础数据）。
 - 只导入某几张表：`python manage.py import_shopxo --only goods,goods_category`。
 - 静态图片来自原系统 `/static/upload/...`，数据库里存的就是该相对路径，已随仓库提供。

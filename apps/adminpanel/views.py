@@ -498,6 +498,8 @@ def order_detail(request, order_id):
     data = order_service.order_detail_data(order)
     data["user"] = User.objects.filter(id=order.user_id).first()
     data["expresses"] = Express.objects.filter(is_enable=1).order_by("sort", "id")
+    data["under_line_need_pay"] = order_service.under_line_delivery_need_pay()
+    data["can_offline_pay"] = bool(order.is_under_line and order.pay_status == 0 and order.status in (1, 2))
     return render(request, "admin/order_detail.html", data)
 
 
@@ -613,6 +615,7 @@ SETTING_KEYS = [
     ("common_default_lang", "默认语言（zh-CN / en-US / zh-TW）"),
     ("common_aftersale_time", "售后申请时限（天）"),
     ("common_order_auto_close_time", "未支付订单自动关闭（分钟，0 不启用）"),
+    ("common_under_line_delivery_need_pay", "线下支付订单发货前必须确认收款（1 必须，0 不强制）"),
     ("common_sms_console_allow", "允许短信调试模式（1 允许，0 禁止，仅开发用）"),
     ("common_register_need_verify", "注册是否强制验证码（1 是，0 否）"),
 ]

@@ -68,6 +68,15 @@ def is_under_line(payment: Payment | None) -> int:
     return 1 if payment.payment in ["CashPayment", "DeliveryPayment", "ChargePayment"] else 0
 
 
+def under_line_delivery_need_pay() -> bool:
+    """线下支付订单发货前是否必须先确认收款。
+
+    配置 common_under_line_delivery_need_pay：1 必须（门店付款场景推荐），默认 0 不强制（货到付款）。
+    """
+    value = str(config_service.get("common_under_line_delivery_need_pay", "0")).strip().lower()
+    return value in ("1", "true", "on", "yes")
+
+
 # --------------------------------------------------------------------------
 # 状态历史 / 消息
 # --------------------------------------------------------------------------
@@ -477,6 +486,8 @@ def order_delivery(order_id: int, express_id: int = 0, express_number: str = "",
         return fail("当前订单状态不可发货")
     if express_number and not express_id:
         return fail("请选择快递公司")
+    if order.is_under_line == 1 and order.pay_status == 0 and under_line_delivery_need_pay():
+        return fail("线下支付订单尚未确认收款，请先确认收款后再发货（可在站点设置关闭该限制）")
 
     try:
         with transaction.atomic():

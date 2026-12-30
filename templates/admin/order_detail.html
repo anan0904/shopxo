@@ -56,7 +56,7 @@
                 <button class="btn btn-primary btn-sm" type="submit">确认订单</button>
             </form>
         {% endif %}
-        {% if order.status == 1 and order.pay_status == 0 %}
+        {% if can_offline_pay %}
             <form method="post" action="/admin/order/operate/">
                 {% csrf_token %}<input type="hidden" name="action" value="offline_pay"><input type="hidden" name="id" value="{{ order.id }}">
                 <button class="btn btn-primary btn-sm" type="submit">确认线下收款</button>
@@ -77,6 +77,11 @@
     </div>
 
     {% if order.status == 2 %}
+        {% if order.is_under_line and order.pay_status == 0 and under_line_need_pay %}
+            <p style="color:#cf1322;font-size:13px;margin:12px 0 0">
+                该线下支付订单尚未确认收款，站点已开启「发货前必须确认收款」，请先点击上方「确认线下收款」再发货。
+            </p>
+        {% endif %}
         <form method="post" action="/admin/order/operate/" class="mt-16">
             {% csrf_token %}
             <input type="hidden" name="action" value="delivery">

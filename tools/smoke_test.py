@@ -264,6 +264,32 @@ def main() -> int:
     check("已支付订单禁止直接关闭", ret["code"] != 0, ret["msg"])
     check("关闭被拒后订单状态不变", order_cash.status == 2, f"status={order_cash.status}")
 
+    from services import config as config_service
+
+    order_cash2 = create_unpaid_order(user, cash, price="30.00", prefix="CASH2")
+    pay_service.pay_begin(user, [order_cash2.id], cash.id, "pc")
+    ret = order_service.order_delivery(order_cash2.id, 0, "", "", "管理员")
+    check("默认允许线下未收款发货（货到付款）", ret["code"] == 0, ret["msg"])
+    order_cash2.refresh_from_db()
+    check("线下订单已发货", order_cash2.status == 3, f"status={order_cash2.status}")
+
+    order_cash3 = create_unpaid_order(user, cash, price="30.00", prefix="CASH3")
+    pay_service.pay_begin(user, [order_cash3.id], cash.id, "pc")
+    config_service.set_value("common_under_line_delivery_need_pay", "1")
+    try:
+        ret = order_service.order_delivery(order_cash3.id, 0, "", "", "管理员")
+        check("开启收款确认后线下未收款不可发货", ret["code"] != 0 and "确认收款" in ret["msg"], ret["msg"])
+        order_cash3.refresh_from_db()
+        check("被拦截后订单仍为待发货", order_cash3.status == 2, f"status={order_cash3.status}")
+        ret = order_service.under_line_pay_confirm(order_cash3.id)
+        order_cash3.refresh_from_db()
+        check("确认线下收款成功", ret["code"] == 0 and order_cash3.pay_status == 1,
+              f"pay_status={order_cash3.pay_status}")
+        ret = order_service.order_delivery(order_cash3.id, 0, "", "", "管理员")
+        check("确认收款后允许发货", ret["code"] == 0, ret["msg"])
+    finally:
+        config_service.set_value("common_under_line_delivery_need_pay", "0")
+
     print("\n== 7. 后台管理 ==")
     admin = Client()
     admin.get("/admin/login/")
@@ -740,6 +766,21 @@ def main() -> int:
     from apps.goods.models import GoodsCategory
 
     GoodsCategory.objects.filter(name="参数测试分类").delete()
+
+    print("\n== 9.4 纯 API 客户端获取 CSRF Token ==")
+    api_csrf = Client(enforce_csrf_checks=True)
+    ret = api_csrf.get("/api/csrf/").json()
+    api_token = (ret.get("data") or {}).get("csrf_token", "")
+    check("CSRF Token 接口可匿名获取", ret["code"] == 0 and len(api_token) >= 32, api_token[:8])
+    check("CSRF Token 同时下发 cookie", "shopxo_csrftoken" in api_csrf.cookies)
+    ret = api_csrf.post("/api/user/login/", {"accounts": "demo", "pwd": "123456"}).json()
+    check("API 登录成功（登录接口豁免 CSRF）", ret["code"] == 0, ret["msg"])
+    resp = api_csrf.post("/api/cart/save/", {"goods_id": goods.id, "stock": 1})
+    check("缺少 Token 的 API 写接口返回 403", resp.status_code == 403, f"status={resp.status_code}")
+    resp = api_csrf.post("/api/cart/save/", {"goods_id": goods.id, "stock": 1},
+                         HTTP_X_CSRFTOKEN=api_token)
+    check("携带 X-CSRFToken 的 API 写接口成功", resp.json()["code"] == 0, resp.content.decode()[:60])
+    Cart.objects.filter(user_id=user.id, goods_id=goods.id).delete()
 
     print("\n== 10. 真实支付渠道（本地密钥自测） ==")
     import base64
