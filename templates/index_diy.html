@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block nav_home %}active{% endblock %}
+{% block head %}{% if preview %}<base target="_self">{% endif %}{% endblock %}
+{% block content %}
+{% if preview %}
+<div class="notice-bar" style="background:#fff7e6;color:#d46b08">
+    <span class="tag">预览</span><span>当前为装修预览：{{ diy.name }}（未发布不影响前台）</span>
+</div>
+{% endif %}
+<div class="diy-page">
+    {% for block in blocks %}
+        {% include block.template with block=block %}
+    {% empty %}
+        <div class="panel"><div class="empty">该装修页面还没有组件，请到后台「DIY 装修」添加</div></div>
+    {% endfor %}
+</div>
+{% endblock %}

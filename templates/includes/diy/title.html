@@ -1,0 +1,8 @@
+<div class="panel diy-section">
+    <div class="panel-title">
+        <h2>{{ block.data.text|default:block.name }}</h2>
+        {% if block.data.more_url %}
+            <a class="more" href="{{ block.data.more_url }}">{{ block.data.more_text|default:"查看更多" }} ›</a>
+        {% endif %}
+    </div>
+</div>

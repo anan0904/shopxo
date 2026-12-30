@@ -1,0 +1,56 @@
+{% extends "admin/base.html" %}
+{% block title %}DIY 装修{% endblock %}
+{% block page_title %}DIY 装修{% endblock %}
+{% block m_diy %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title"><h3>新建装修页面</h3></div>
+    <form method="post" action="/admin/diy/create/" class="form-grid-3">
+        {% csrf_token %}
+        <div class="form-row"><label>页面名称</label><input type="text" name="name" placeholder="如：2026 新春首页"></div>
+        <div class="form-row"><label>描述</label><input type="text" name="describe"></div>
+        <div class="form-row"><label>&nbsp;</label><button class="btn btn-primary" type="submit">创建并编辑</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-title"><h3>装修页面（sxo_diy）</h3></div>
+    <table class="table">
+        <thead><tr><th style="width:60px">ID</th><th>名称</th><th style="width:90px">组件数</th><th>描述</th><th style="width:80px">状态</th><th style="width:230px">操作</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+            <tr>
+                <td>{{ row.page.id }}</td>
+                <td>{{ row.page.name }}</td>
+                <td>{{ row.count }}</td>
+                <td class="muted" style="font-size:12px">{{ row.page.describe }}</td>
+                <td>{% if row.page.is_enable == 1 %}<span class="tag tag-green">已启用</span>{% else %}<span class="tag">未启用</span>{% endif %}</td>
+                <td>
+                    <a class="btn btn-sm btn-primary" href="/admin/diy/edit/{{ row.page.id }}/">编辑</a>
+                    <a class="btn btn-sm" href="/diy/preview/{{ row.page.id }}/" target="_blank">预览</a>
+                    <form method="post" action="/admin/diy/delete/" style="display:inline"
+                          onsubmit="return confirm('确认删除该装修页面？')">
+                        {% csrf_token %}
+                        <input type="hidden" name="id" value="{{ row.page.id }}">
+                        <button class="btn btn-sm btn-danger" type="submit">删除</button>
+                    </form>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="6" class="muted">还没有装修页面，先在上方创建</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <div class="card-title">
+        <h3>页面布局绑定（sxo_layout）</h3>
+        <a class="btn btn-sm" href="/admin/layout/">前往布局设置</a>
+    </div>
+    <p class="muted" style="font-size:13px;margin:0">
+        在「布局设置」中可把某个装修页面绑定到首页 / 分类页 / 品牌页；首页未绑定时使用第一个已启用的装修页面，
+        没有启用任何装修页面则回退到系统默认首页。
+    </p>
+</div>
+{% endblock %}

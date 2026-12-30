@@ -1,0 +1,114 @@
+{% extends "admin/base.html" %}
+{% block title %}装修编辑 - {{ diy.name }}{% endblock %}
+{% block page_title %}装修编辑：{{ diy.name }}{% endblock %}
+{% block m_diy %}active{% endblock %}
+{% block content %}
+{% if message %}<div class="alert {% if success %}alert-success{% endif %}">{{ message }}</div>{% endif %}
+<div class="diy-editor">
+    <div class="diy-editor-main">
+        <div class="card">
+            <div class="card-title">
+                <h3>基础信息</h3>
+                <a class="btn btn-sm" href="/admin/diy/">返回列表</a>
+            </div>
+            <form method="post" class="form-grid-3">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_basic">
+                <div class="form-row"><label>页面名称</label><input type="text" name="name" value="{{ diy.name }}"></div>
+                <div class="form-row"><label>描述</label><input type="text" name="describe" value="{{ diy.describe }}"></div>
+                <div class="form-row">
+                    <label>启用状态</label>
+                    <label style="font-size:13px">
+                        <input type="checkbox" name="is_enable" value="1" style="width:auto" {% if diy.is_enable == 1 %}checked{% endif %}> 启用（首页生效）
+                    </label>
+                </div>
+                <div class="form-row"><button class="btn btn-primary" type="submit">保存基础信息</button></div>
+            </form>
+        </div>
+
+        <div class="card">
+            <div class="card-title"><h3>添加组件</h3></div>
+            <form method="post" class="form-grid-3">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add">
+                <div class="form-row">
+                    <label>组件类型</label>
+                    <select name="type">
+                        {% for item in component_types %}
+                            <option value="{{ item.type }}">{{ item.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-row"><label>&nbsp;</label><button class="btn btn-primary" type="submit">添加组件</button></div>
+            </form>
+        </div>
+
+        {% for component in components %}
+            <div class="card">
+                <div class="card-title">
+                    <h3>#{{ component.index|add:1 }} {{ component.name }}
+                        <span class="muted" style="font-size:12px">{{ component.type }}</span></h3>
+                    <div style="display:flex;gap:6px">
+                        <form method="post" style="display:inline">{% csrf_token %}
+                            <input type="hidden" name="action" value="move">
+                            <input type="hidden" name="index" value="{{ component.index }}">
+                            <input type="hidden" name="direction" value="up">
+                            <button class="btn btn-sm" type="submit" {% if component.is_first %}disabled{% endif %}>↑ 上移</button>
+                        </form>
+                        <form method="post" style="display:inline">{% csrf_token %}
+                            <input type="hidden" name="action" value="move">
+                            <input type="hidden" name="index" value="{{ component.index }}">
+                            <input type="hidden" name="direction" value="down">
+                            <button class="btn btn-sm" type="submit" {% if component.is_last %}disabled{% endif %}>↓ 下移</button>
+                        </form>
+                        <form method="post" style="display:inline"
+                              onsubmit="return confirm('确认删除该组件？')">{% csrf_token %}
+                            <input type="hidden" name="action" value="remove">
+                            <input type="hidden" name="index" value="{{ component.index }}">
+                            <button class="btn btn-sm btn-danger" type="submit">删除</button>
+                        </form>
+                    </div>
+                </div>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_component">
+                    <input type="hidden" name="index" value="{{ component.index }}">
+                    {% for field in component.fields %}
+                        <div class="form-row">
+                            <label>{{ field.name }} <span class="muted" style="font-size:12px">({{ field.key }})</span></label>
+                            {% if field.type == 'textarea' %}
+                                <textarea name="{{ field.key }}" rows="4">{{ field.value }}</textarea>
+                            {% elif field.type == 'select' %}
+                                <select name="{{ field.key }}">
+                                    {% for opt in field.options %}
+                                        <option value="{{ opt.0 }}" {% if field.value|stringformat:"s" == opt.0 %}selected{% endif %}>{{ opt.1 }}</option>
+                                    {% endfor %}
+                                </select>
+                            {% elif field.type == 'number' %}
+                                <input type="number" name="{{ field.key }}" value="{{ field.value }}">
+                            {% else %}
+                                <input type="text" name="{{ field.key }}" value="{{ field.value }}">
+                            {% endif %}
+                            {% if field.help %}<div class="muted" style="font-size:12px;margin-top:4px">{{ field.help }}</div>{% endif %}
+                        </div>
+                    {% endfor %}
+                    <button class="btn btn-primary" type="submit">保存组件</button>
+                </form>
+            </div>
+        {% empty %}
+            <div class="card"><div class="muted">还没有组件，请先在「添加组件」中选择类型。</div></div>
+        {% endfor %}
+    </div>
+
+    <div class="diy-editor-preview">
+        <div class="card">
+            <div class="card-title">
+                <h3>实时预览</h3>
+                <a class="btn btn-sm" href="/diy/preview/{{ diy.id }}/" target="_blank">新窗口打开</a>
+            </div>
+            <iframe src="/diy/preview/{{ diy.id }}/" class="diy-preview-frame" title="装修预览"></iframe>
+            <p class="muted" style="font-size:12px">保存组件后刷新即可看到最新效果；勾选「启用」并保存后前台首页生效。</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

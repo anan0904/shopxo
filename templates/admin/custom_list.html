@@ -1,0 +1,57 @@
+{% extends "admin/base.html" %}
+{% block title %}自定义页面{% endblock %}
+{% block page_title %}自定义页面（sxo_custom_view）{% endblock %}
+{% block m_diy %}active{% endblock %}
+{% block content %}
+{% if message %}<div class="alert {% if success %}alert-success{% endif %}">{{ message }}</div>{% endif %}
+<div class="card">
+    <div class="card-title"><h3>{% if editing %}编辑页面 #{{ editing.id }}{% else %}新增页面{% endif %}</h3>
+        {% if editing %}<a class="btn btn-sm" href="/admin/custom/">新增</a>{% endif %}
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="id" value="{{ editing.id|default:0 }}">
+        <div class="form-grid">
+            <div class="form-row"><label>页面名称</label><input type="text" name="name" value="{{ editing.name|default:'' }}"></div>
+            <div class="form-row">
+                <label>启用</label>
+                <label style="font-size:13px"><input type="checkbox" name="is_enable" value="1" style="width:auto"
+                    {% if not editing or editing.is_enable == 1 %}checked{% endif %}> 启用</label>
+            </div>
+        </div>
+        <div class="form-row"><label>HTML 内容</label><textarea name="html_content" rows="8">{{ editing.html_content|default:'' }}</textarea></div>
+        <div class="form-row"><label>CSS 样式</label><textarea name="css_content" rows="4">{{ editing.css_content|default:'' }}</textarea></div>
+        <div class="form-row"><label>JS 脚本</label><textarea name="js_content" rows="4">{{ editing.js_content|default:'' }}</textarea></div>
+        <button class="btn btn-primary" type="submit">保存页面</button>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-title"><h3>页面列表</h3></div>
+    <table class="table">
+        <thead><tr><th style="width:60px">ID</th><th>名称</th><th style="width:110px">访问次数</th><th style="width:80px">状态</th><th style="width:200px">操作</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+            <tr>
+                <td>{{ row.id }}</td>
+                <td>{{ row.name }}</td>
+                <td>{{ row.access_count }}</td>
+                <td>{% if row.is_enable == 1 %}<span class="tag tag-green">启用</span>{% else %}<span class="tag">停用</span>{% endif %}</td>
+                <td>
+                    <a class="btn btn-sm" href="/admin/custom/?id={{ row.id }}">编辑</a>
+                    <a class="btn btn-sm" href="/page/{{ row.id }}/" target="_blank">访问</a>
+                    <form method="post" action="/admin/custom/delete/" style="display:inline"
+                          onsubmit="return confirm('确认删除？')">
+                        {% csrf_token %}
+                        <input type="hidden" name="id" value="{{ row.id }}">
+                        <button class="btn btn-sm btn-danger" type="submit">删除</button>
+                    </form>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="5" class="muted">暂无自定义页面</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

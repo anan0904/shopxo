@@ -1,0 +1,13 @@
+<div class="panel">
+    <div class="panel-title">
+        <h2>{{ block.data.title|default:block.name }}</h2>
+        <a class="more" href="/category/?order_by={% if block.data.source == 'new' %}new{% elif block.data.source == 'recommend' %}default{% else %}sales{% endif %}">查看更多 ›</a>
+    </div>
+    <div class="goods-grid">
+        {% for goods in block.goods %}
+            {% include "includes/goods_card.html" %}
+        {% empty %}
+            <div class="empty">暂无商品</div>
+        {% endfor %}
+    </div>
+</div>

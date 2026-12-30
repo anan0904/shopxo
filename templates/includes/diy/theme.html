@@ -1,0 +1,24 @@
+{% if block.error %}
+    <div class="panel"><div class="empty">{{ block.error }}</div></div>
+{% elif block.goods %}
+    <div class="panel">
+        <div class="panel-title"><h2>{{ block.theme.name|default:block.name }}</h2></div>
+        <div class="goods-grid">
+            {% for goods in block.goods %}
+                {% include "includes/goods_card.html" %}
+            {% endfor %}
+        </div>
+    </div>
+{% elif block.items %}
+    <div class="panel">
+        <div class="panel-title"><h2>{{ block.theme.name|default:block.name }}</h2></div>
+        <div class="diy-gallery">
+            {% for item in block.items %}
+                <a href="{{ item.url|default:'#' }}">
+                    <img src="{{ item.image }}" alt="{{ item.title }}">
+                    {% if item.title %}<span>{{ item.title }}</span>{% endif %}
+                </a>
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}

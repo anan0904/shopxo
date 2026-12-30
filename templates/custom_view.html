@@ -1,0 +1,16 @@
+{% load static %}<!DOCTYPE html>
+<html lang="{{ lang|default:'zh-CN' }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ view.seo_title|default:view.name }} - {{ site.name }}</title>
+    <meta name="keywords" content="{{ view.seo_keywords }}">
+    <meta name="description" content="{{ view.seo_desc }}">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <style>{{ view.css_content|safe }}</style>
+</head>
+<body>
+{{ view.html_content|safe }}
+<script>{{ view.js_content|safe }}</script>
+</body>
+</html>

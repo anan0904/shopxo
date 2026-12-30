@@ -11,6 +11,7 @@ from apps.adminpanel import views as admin_views
 from apps.api import views as api_views
 from apps.cart import views as cart_views
 from apps.core import views as core_views
+from apps.design import views as design_views
 from apps.goods import views as goods_views
 from apps.order import views as order_views
 from apps.plugins import views as plugin_views
@@ -29,6 +30,10 @@ urlpatterns = [
     path("brand/<int:brand_id>/", goods_views.brand_list, name="brand_detail"),
     path("article/", core_views.article_list, name="article_list"),
     path("article/<int:article_id>/", core_views.article_detail, name="article_detail"),
+
+    # DIY 装修预览 / 自定义页面
+    path("diy/preview/<int:diy_id>/", design_views.diy_preview, name="diy_preview"),
+    path("page/<int:view_id>/", design_views.custom_page, name="custom_page"),
 
     # 购物车
     path("cart/", cart_views.index, name="cart"),
@@ -108,6 +113,18 @@ urlpatterns = [
     path("admin/i18n/delete/", admin_views.i18n_delete, name="admin_i18n_delete"),
     path("admin/i18n/default/", admin_views.i18n_default, name="admin_i18n_default"),
     path("admin/i18n/seed/", admin_views.i18n_seed, name="admin_i18n_seed"),
+
+    # DIY 装修 / 主题素材 / 自定义页面 / 布局
+    path("admin/diy/", design_views.diy_list, name="admin_diy"),
+    path("admin/diy/create/", design_views.diy_create, name="admin_diy_create"),
+    path("admin/diy/edit/<int:diy_id>/", design_views.diy_edit, name="admin_diy_edit"),
+    path("admin/diy/delete/", design_views.diy_delete, name="admin_diy_delete"),
+    path("admin/diy/layout/", design_views.diy_layout, name="admin_diy_layout"),
+    path("admin/layout/", design_views.layout_list, name="admin_layout"),
+    path("admin/theme/", design_views.theme_list, name="admin_theme"),
+    path("admin/theme/delete/", design_views.theme_delete, name="admin_theme_delete"),
+    path("admin/custom/", design_views.custom_list, name="admin_custom"),
+    path("admin/custom/delete/", design_views.custom_delete, name="admin_custom_delete"),
 
     # ---------------------------------------------------------------- 接口
     path("api/goods/list/", api_views.goods_list, name="api_goods_list"),

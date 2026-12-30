@@ -88,3 +88,12 @@ input, select, textarea, button { font-family: inherit; font-size: 14px; }
 .filter-bar input[type=text], .filter-bar select { padding: 6px 10px; border: 1px solid #d9d9d9; border-radius: 4px; }
 .checkbox-list { max-height: 180px; overflow: auto; border: 1px solid #f0f0f0; border-radius: 4px; padding: 8px; }
 .checkbox-list label { display: block; padding: 3px 0; font-size: 13px; }
+
+/* ---------- DIY 装修编辑器 ---------- */
+.diy-editor { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start; }
+.diy-editor-preview { position: sticky; top: 16px; }
+.diy-preview-frame { width: 100%; height: 720px; border: 1px solid #f0f0f0; border-radius: 6px; background: #fff; }
+@media (max-width: 1200px) {
+  .diy-editor { grid-template-columns: 1fr; }
+  .diy-editor-preview { position: static; }
+}

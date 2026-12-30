@@ -197,6 +197,49 @@ def main() -> int:
                      HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()
     check("设置默认语言成功", ret["code"] == 0, ret["msg"])
 
+    print("\n== 7.3 DIY 装修 ==")
+    from apps.design.models import CustomView, Diy
+    from services import design as design_service
+
+    diy = Diy.objects.filter(name="首页装修演示").first()
+    check("装修演示页已初始化", diy is not None)
+    check("DIY 列表可访问", admin.get("/admin/diy/").status_code == 200)
+    check("装修编辑页可访问", admin.get(f"/admin/diy/edit/{diy.id}/").status_code == 200)
+    check("装修预览可访问", admin.get(f"/diy/preview/{diy.id}/").status_code == 200)
+    check("主题素材页可访问", admin.get("/admin/theme/").status_code == 200)
+    check("自定义页面可访问", admin.get("/admin/custom/").status_code == 200)
+    check("布局设置可访问", admin.get("/admin/layout/").status_code == 200)
+
+    before = len(design_service.load_config(diy)["components"])
+    admin.post(f"/admin/diy/edit/{diy.id}/", {
+        "action": "add", "type": "html", "csrfmiddlewaretoken": csrf(admin),
+    })
+    diy.refresh_from_db()
+    after_add = design_service.load_config(diy)["components"]
+    check("添加组件成功", len(after_add) == before + 1, f"{before} -> {len(after_add)}")
+    last = len(after_add) - 1
+    admin.post(f"/admin/diy/edit/{diy.id}/", {
+        "action": "move", "index": last, "direction": "up", "csrfmiddlewaretoken": csrf(admin),
+    })
+    diy.refresh_from_db()
+    moved = design_service.load_config(diy)["components"]
+    check("组件上移生效", moved[last - 1]["type"] == "html")
+    admin.post(f"/admin/diy/edit/{diy.id}/", {
+        "action": "remove", "index": last - 1, "csrfmiddlewaretoken": csrf(admin),
+    })
+    diy.refresh_from_db()
+    check("删除组件成功", len(design_service.load_config(diy)["components"]) == before)
+
+    diy.is_enable = 1
+    diy.save(update_fields=["is_enable"])
+    check("首页按装修配置渲染", 'class="diy-page"' in client.get("/").content.decode())
+    diy.is_enable = 0
+    diy.save(update_fields=["is_enable"])
+    check("无启用装修时回退默认首页", 'class="diy-page"' not in client.get("/").content.decode())
+
+    view = CustomView.objects.filter(name="关于我们").first()
+    check("自定义页面可访问（前台）", view is not None and client.get(f"/page/{view.id}/").status_code == 200)
+
     resp = admin.post("/admin/order/operate/", {
         "action": "delivery", "id": order.id, "express_id": 1, "express_number": "SF1234567890",
         "csrfmiddlewaretoken": csrf(admin),

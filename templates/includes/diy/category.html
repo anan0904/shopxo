@@ -1,0 +1,10 @@
+<div class="quick-cats">
+    {% for node in block.items %}
+        <a href="/category/{{ node.category.id }}/">
+            <img src="{{ node.category.icon|default:'/static/images/goods-placeholder.svg' }}" alt="{{ node.category.name }}">
+            <span>{{ node.category.name }}</span>
+        </a>
+    {% empty %}
+        <div class="empty">暂无分类</div>
+    {% endfor %}
+</div>

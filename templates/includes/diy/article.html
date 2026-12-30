@@ -1,0 +1,21 @@
+<div class="panel">
+    <div class="panel-title">
+        <h2>{{ block.data.title|default:block.name }}</h2>
+        <a class="more" href="/article/">更多资讯 ›</a>
+    </div>
+    <div class="goods-grid" style="grid-template-columns:repeat(4,1fr)">
+        {% for article in block.articles %}
+            <a class="goods-card" href="/article/{{ article.id }}/">
+                <div class="cover" style="height:140px">
+                    <img src="{{ article.cover|default:'/static/images/goods-placeholder.svg' }}" alt="{{ article.title }}">
+                </div>
+                <div class="info">
+                    <div class="title" style="height:auto">{{ article.title }}</div>
+                    <div class="muted" style="font-size:12px">{{ article.describe|truncatechars:40 }}</div>
+                </div>
+            </a>
+        {% empty %}
+            <div class="empty">暂无文章</div>
+        {% endfor %}
+    </div>
+</div>

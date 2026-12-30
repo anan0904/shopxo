@@ -6,12 +6,18 @@ from django.shortcuts import render
 
 from apps.core.models import Article, ArticleCategory, Slider
 from services import config as config_service
+from services import design as design_service
 from services import goods as goods_service
 from services import i18n as i18n_service
 from services.common import attachment_url, paginate, page_size_default
 
 
 def home(request):
+    # 装修优先：存在已启用/绑定的装修页面时按配置渲染，否则回退到默认首页
+    diy_blocks = design_service.home_blocks()
+    if diy_blocks:
+        return render(request, "index_diy.html", {"blocks": diy_blocks})
+
     categories = goods_service.category_tree(0)
     recommend_categories = [
         node for node in categories if node["category"].is_home_recommended == 1

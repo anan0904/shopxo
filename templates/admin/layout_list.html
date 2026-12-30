@@ -1,0 +1,47 @@
+{% extends "admin/base.html" %}
+{% block title %}布局设置{% endblock %}
+{% block page_title %}布局设置（sxo_layout）{% endblock %}
+{% block m_diy %}active{% endblock %}
+{% block content %}
+{% if message %}<div class="alert {% if success %}alert-success{% endif %}">{{ message }}</div>{% endif %}
+<div class="card">
+    <div class="card-title"><h3>页面布局绑定</h3></div>
+    <p class="muted" style="font-size:13px;margin:0 0 12px">
+        绑定后前台对应页面使用该装修配置；首页未绑定且存在已启用的装修页面时，默认使用第一个。
+    </p>
+    <table class="table">
+        <thead><tr><th style="width:150px">页面</th><th>当前绑定</th><th style="width:340px">修改绑定</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+            <tr>
+                <td>{{ row.name }} <span class="muted" style="font-size:12px">{{ row.page }}</span></td>
+                <td>
+                    {% if row.diy_id %}
+                        {% for page in pages %}{% if page.id == row.diy_id %}
+                            <span class="tag tag-green">{{ page.name }}</span>
+                        {% endif %}{% endfor %}
+                    {% else %}
+                        <span class="tag">未绑定（使用默认模板）</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <form method="post" style="display:flex;gap:8px">
+                        {% csrf_token %}
+                        <input type="hidden" name="page" value="{{ row.page }}">
+                        <select name="diy_id" style="flex:1;padding:5px 8px;border:1px solid #e5e5e5;border-radius:4px">
+                            <option value="0">不绑定（默认模板）</option>
+                            {% for page in pages %}
+                                <option value="{{ page.id }}" {% if page.id == row.diy_id %}selected{% endif %}>
+                                    {{ page.name }}{% if page.is_enable != 1 %}（未启用）{% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <button class="btn btn-sm btn-primary" type="submit">保存</button>
+                    </form>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

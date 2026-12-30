@@ -109,4 +109,50 @@ class Command(BaseCommand):
             )
             self.stdout.write("示例文章已创建")
 
+        self._seed_design(now)
+
         self.stdout.write(self.style.SUCCESS("演示数据初始化完成"))
+
+    def _seed_design(self, now: int) -> None:
+        """DIY 装修演示数据：装修页面（默认未启用）、主题素材块、自定义页面。"""
+        import json
+
+        from apps.design.models import CustomView, Diy, ThemeData
+
+        if not ThemeData.objects.filter(name="新春活动多图文").exists():
+            ThemeData.objects.create(
+                unique="theme_demo_banner", theme="default", view=-1, name="新春活动多图文", type=1,
+                data=json.dumps({"items": [
+                    {"image": "/static/images/goods-placeholder.svg", "url": "/category/", "title": "新春活动主会场"},
+                    {"image": "/static/images/goods-placeholder.svg", "url": "/brand/", "title": "品牌联合特惠"},
+                ]}, ensure_ascii=False),
+                is_enable=1, add_time=now, upd_time=now,
+            )
+            self.stdout.write("主题素材块已创建")
+
+        if not Diy.objects.filter(name="首页装修演示").exists():
+            components = [
+                {"type": "notice", "name": "公告条", "data": {"text": ""}},
+                {"type": "banner", "name": "轮播图", "data": {"items": ""}},
+                {"type": "category", "name": "分类导航", "data": {"limit": 8}},
+                {"type": "goods", "name": "商品列表", "data": {"source": "hot", "limit": 8, "title": "热销推荐"}},
+                {"type": "article", "name": "文章列表", "data": {"title": "商城资讯", "limit": 4}},
+            ]
+            Diy.objects.create(
+                md5_key="demo_diy_home", name="首页装修演示",
+                describe="后台 DIY 装修演示页面（默认未启用，启用后首页按此配置渲染）",
+                config=json.dumps({"components": components}, ensure_ascii=False),
+                is_enable=0, access_count=0, add_time=now, upd_time=now,
+            )
+            self.stdout.write("装修演示页面已创建")
+
+        if not CustomView.objects.filter(name="关于我们").exists():
+            CustomView.objects.create(
+                name="关于我们",
+                html_content='<div style="max-width:760px;margin:40px auto;padding:0 16px;font-family:sans-serif">'
+                             '<h2>关于 ShopXO 商城</h2>'
+                             '<p>本页面由后台「自定义页面」维护，对应原系统 sxo_custom_view 表。</p>'
+                             '</div>',
+                is_enable=1, is_header=0, is_footer=0, add_time=now, upd_time=now,
+            )
+            self.stdout.write("自定义页面已创建")

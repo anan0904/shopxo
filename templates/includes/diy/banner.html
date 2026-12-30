@@ -1,0 +1,6 @@
+{% for item in block.items %}
+    <a class="diy-banner-item" href="{{ item.url|default:'#' }}">
+        <img src="{{ item.image }}" alt="{{ item.title }}">
+        {% if item.title %}<span>{{ item.title }}</span>{% endif %}
+    </a>
+{% endfor %}
