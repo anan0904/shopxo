@@ -17,6 +17,7 @@ from services.common import (
     now_ts,
     paginate,
     page_size_default,
+    safe_int,
 )
 
 
@@ -185,7 +186,7 @@ def order_delete(request):
 def address_index(request):
     addresses = user_service.address_list(request.user.id)
     edit_id = request.GET.get("id")
-    edit_address = UserAddress.objects.filter(id=int(edit_id), user_id=request.user.id).first() if edit_id else None
+    edit_address = UserAddress.objects.filter(id=safe_int(edit_id), user_id=request.user.id).first() if edit_id else None
     return render(request, "user_address.html", {
         "addresses": addresses,
         "edit_address": edit_address,
@@ -201,7 +202,7 @@ def address_save(request):
     ret = user_service.address_save(
         request.user.id,
         request.POST,
-        int(address_id) if address_id else None,
+        safe_int(address_id) or None,
     )
     if is_ajax(request):
         return json_response(ret)
@@ -252,7 +253,7 @@ def region_children(request):
     pid = request.GET.get("pid", 0)
     from apps.core.models import Region
 
-    rows = Region.objects.filter(pid=int(pid), is_enable=1).order_by("sort", "id")
+    rows = Region.objects.filter(pid=safe_int(pid), is_enable=1).order_by("sort", "id")
     return json_response({"code": 0, "msg": "success", "data": [
         {"id": r.id, "name": r.name} for r in rows
     ]})

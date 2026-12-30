@@ -144,7 +144,7 @@ def save(user_id: int, goods_id: int, stock: int = 1, spec=None) -> dict:
 def update_stock(user_id: int, cart_id: int, stock: int) -> dict:
     from services.common import safe_int,  fail, ok
 
-    row = Cart.objects.filter(id=int(cart_id), user_id=user_id).first()
+    row = Cart.objects.filter(id=safe_int(cart_id), user_id=user_id).first()
     if not row:
         return fail("购物车数据不存在")
     try:

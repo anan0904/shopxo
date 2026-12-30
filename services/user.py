@@ -232,7 +232,7 @@ def address_save(user_id: int, data: dict, address_id: int | None = None) -> dic
         "upd_time": now_ts(),
     }
     if address_id:
-        row = UserAddress.objects.filter(id=int(address_id), user_id=user_id).first()
+        row = UserAddress.objects.filter(id=safe_int(address_id), user_id=user_id).first()
         if not row:
             return fail("地址不存在")
         for key, value in payload.items():
@@ -250,7 +250,7 @@ def address_save(user_id: int, data: dict, address_id: int | None = None) -> dic
 
 
 def address_delete(user_id: int, address_id: int) -> dict:
-    row = UserAddress.objects.filter(id=int(address_id), user_id=user_id).first()
+    row = UserAddress.objects.filter(id=safe_int(address_id), user_id=user_id).first()
     if not row:
         return fail("地址不存在")
     row.delete()

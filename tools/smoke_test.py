@@ -791,6 +791,37 @@ def main() -> int:
         payload["csrfmiddlewaretoken"] = csrf(admin)
         resp = admin.post(url, payload)
         check(f"后台非法参数不 500：{url}", resp.status_code < 500, f"status={resp.status_code}")
+    user_fuzz = [
+        ("/region/children/?pid=abc", None),
+        ("/user/address/?id=abc", None),
+        ("/user/aftersale/?status=abc", None),
+        ("/user/aftersale/apply/?order_detail_id=abc", None),
+        ("/user/address/save/", {"id": "abc", "name": "参数"}),
+        ("/user/address/delete/", {"id": "abc"}),
+        ("/user/aftersale/cancel/", {"id": "abc"}),
+        ("/api/user/address/save/", {"id": "abc", "name": "参数"}),
+        ("/api/user/address/delete/", {"id": "abc"}),
+    ]
+    for url, payload in user_fuzz:
+        if payload is None:
+            resp = client.get(url)
+        else:
+            resp = client.post(url, dict(payload, csrfmiddlewaretoken=csrf(client)))
+        check(f"用户入口非法参数不 500：{url}", resp.status_code < 500, f"status={resp.status_code}")
+
+    admin_fuzz2 = [
+        ("/admin/aftersale/?status=abc", None),
+        ("/admin/notify/?tab=sms&status=abc", None),
+        ("/admin/aftersale/operate/", {"id": "abc", "action": "agree"}),
+        ("/admin/aftersale/operate/", {"id": "abc", "action": "refuse", "refuse_reason": "x"}),
+    ]
+    for url, payload in admin_fuzz2:
+        if payload is None:
+            resp = admin.get(url)
+        else:
+            resp = admin.post(url, dict(payload, csrfmiddlewaretoken=csrf(admin)))
+        check(f"后台入口非法参数不 500：{url}", resp.status_code < 500, f"status={resp.status_code}")
+
     Goods.objects.filter(title="参数测试商品").delete()
     from apps.goods.models import GoodsCategory
 

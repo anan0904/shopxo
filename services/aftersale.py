@@ -34,7 +34,7 @@ from apps.order.models import (
 from services import config as config_service
 from services import order as order_service
 from services import pay as pay_service
-from services.common import fail, now_ts, ok, price_float, to_decimal
+from services.common import fail, now_ts, ok, price_float, safe_int, to_decimal
 
 STATUS_TEXT = {
     0: "待确认",
@@ -100,7 +100,7 @@ def can_apply(order: Order) -> tuple[bool, str]:
 
 def apply(user, order_detail_id, biz_type: int, number: int, reason: str, msg: str = "",
           images: str = "", refundment: int = 0) -> dict:
-    detail = OrderDetail.objects.filter(id=int(order_detail_id or 0)).first()
+    detail = OrderDetail.objects.filter(id=safe_int(order_detail_id)).first()
     if not detail:
         return fail("订单商品不存在")
     order = Order.objects.filter(id=detail.order_id, user_id=user.id).first()
@@ -164,7 +164,7 @@ def apply(user, order_detail_id, biz_type: int, number: int, reason: str, msg: s
 
 
 def cancel(user_id: int, aftersale_id) -> dict:
-    aftersale = OrderAftersale.objects.filter(id=int(aftersale_id or 0), user_id=user_id).first()
+    aftersale = OrderAftersale.objects.filter(id=safe_int(aftersale_id), user_id=user_id).first()
     if not aftersale:
         return fail("售后单不存在")
     if aftersale.status not in (0, 1):
@@ -181,7 +181,7 @@ def cancel(user_id: int, aftersale_id) -> dict:
 
 def delivery(aftersale_id, user_id: int, express_name: str, express_number: str) -> dict:
     """用户填写退货快递信息：待退货 -> 待审核。"""
-    aftersale = OrderAftersale.objects.filter(id=int(aftersale_id or 0), user_id=user_id).first()
+    aftersale = OrderAftersale.objects.filter(id=safe_int(aftersale_id), user_id=user_id).first()
     if not aftersale:
         return fail("售后单不存在")
     if aftersale.status != 1:
@@ -204,7 +204,7 @@ def delivery(aftersale_id, user_id: int, express_name: str, express_number: str)
 # --------------------------------------------------------------------------
 def admin_operate(aftersale_id, action: str, admin_name: str = "管理员",
                   refuse_reason: str = "", refundment: int | None = None) -> dict:
-    aftersale = OrderAftersale.objects.filter(id=int(aftersale_id or 0)).first()
+    aftersale = OrderAftersale.objects.filter(id=safe_int(aftersale_id)).first()
     if not aftersale:
         return fail("售后单不存在")
 
@@ -232,7 +232,7 @@ def admin_operate(aftersale_id, action: str, admin_name: str = "管理员",
         if aftersale.status != 0:
             return fail("仅待确认的售后单可同意")
         if refundment is not None:
-            aftersale.refundment = int(refundment)
+            aftersale.refundment = safe_int(refundment)
         if aftersale.type == 1:
             # 退货退款：等待用户寄回
             with transaction.atomic():
@@ -400,7 +400,8 @@ def refund_channel_state(order: Order | None) -> tuple[str, str, bool]:
 def user_queryset(user_id: int, status=None):
     qs = OrderAftersale.objects.filter(user_id=user_id)
     if status not in (None, "", "all"):
-        qs = qs.filter(status=int(status))
+        value = safe_int(status, -1)
+        qs = qs.filter(status=value) if value >= 0 else qs.none()
     return qs.order_by("-id")
 
 
@@ -409,7 +410,8 @@ def admin_queryset(status=None, keyword: str = ""):
 
     qs = OrderAftersale.objects.all()
     if status not in (None, "", "all"):
-        qs = qs.filter(status=int(status))
+        value = safe_int(status, -1)
+        qs = qs.filter(status=value) if value >= 0 else qs.none()
     if keyword:
         qs = qs.filter(Q(order_no__icontains=keyword) | Q(reason__icontains=keyword))
     return qs.order_by("-id")

@@ -32,7 +32,7 @@ from django.core.cache import cache
 from apps.core.models import EmailLog, SmsLog
 from services import config as config_service
 from services import plugins as plugin_service
-from services.common import fail, now_ts, ok
+from services.common import fail, now_ts, ok, safe_int
 
 logger = logging.getLogger("shopxo.notify")
 
@@ -400,7 +400,7 @@ def sms_logs(status="", keyword: str = ""):
 
     qs = SmsLog.objects.all()
     if status not in (None, "", "all"):
-        qs = qs.filter(status=int(status))
+        qs = qs.filter(status=safe_int(status, -1))
     if keyword:
         qs = qs.filter(Q(mobile__icontains=keyword) | Q(reason__icontains=keyword))
     return qs.order_by("-id")
@@ -411,7 +411,7 @@ def email_logs(status="", keyword: str = ""):
 
     qs = EmailLog.objects.all()
     if status not in (None, "", "all"):
-        qs = qs.filter(status=int(status))
+        qs = qs.filter(status=safe_int(status, -1))
     if keyword:
         qs = qs.filter(Q(email__icontains=keyword) | Q(title__icontains=keyword))
     return qs.order_by("-id")

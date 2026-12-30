@@ -23,6 +23,7 @@ from services.common import (
     ok,
     paginate,
     page_size_default,
+    safe_int,
     spec_load,
 )
 
@@ -72,7 +73,7 @@ def order_create(request):
     address = None
     address_id = request.POST.get("address_id")
     if address_id and str(address_id) != "0":
-        address = UserAddress.objects.filter(id=int(address_id), user_id=user.id).first()
+        address = UserAddress.objects.filter(id=safe_int(address_id), user_id=user.id).first()
         if not address:
             return render(request, "error.html", {"message": "收货地址不存在"})
     elif not buy_service.address_list(user.id):
@@ -294,7 +295,7 @@ def _aftersale_target(user_id: int, detail_id):
     """返回（订单明细, 所属订单）。"""
     from apps.order.models import OrderDetail
 
-    detail = OrderDetail.objects.filter(id=int(detail_id or 0)).first()
+    detail = OrderDetail.objects.filter(id=safe_int(detail_id)).first()
     if not detail:
         return None, None
     order = Order.objects.filter(id=detail.order_id, user_id=user_id).first()

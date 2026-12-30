@@ -493,7 +493,7 @@ def user_address_save(request):
         return error
     params = _params(request)
     address_id = params.get("id")
-    return json_response(user_service.address_save(user.id, params, int(address_id) if address_id else None))
+    return json_response(user_service.address_save(user.id, params, safe_int(address_id) or None))
 
 
 @require_POST
