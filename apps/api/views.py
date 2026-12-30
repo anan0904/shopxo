@@ -5,8 +5,10 @@
 """
 from __future__ import annotations
 
+from django.conf import settings
 from django.http import HttpResponse
-from django.views.decorators.csrf import csrf_exempt
+from django.middleware.csrf import get_token
+from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from apps.goods.models import GoodsCategory
@@ -48,6 +50,23 @@ def _params(request) -> dict:
                 return {}
         return request.POST.dict()
     return request.GET.dict()
+
+
+# --------------------------------------------------------------------------
+# CSRF
+# --------------------------------------------------------------------------
+@ensure_csrf_cookie
+def csrf_token(request):
+    """获取 CSRF Token（供纯 API 客户端 / APP / 小程序使用）。
+
+    响应会下发 csrftoken cookie，同时在 body 中返回 token；
+    后续写接口需带请求头 X-CSRFToken: <token>。
+    """
+    return json_response(ok({
+        "csrf_token": get_token(request),
+        "cookie_name": settings.CSRF_COOKIE_NAME,
+        "header_name": "X-CSRFToken",
+    }, "获取成功"))
 
 
 # --------------------------------------------------------------------------

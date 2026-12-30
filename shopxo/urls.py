@@ -141,6 +141,7 @@ urlpatterns = [
     path("admin/custom/delete/", design_views.custom_delete, name="admin_custom_delete"),
 
     # ---------------------------------------------------------------- 接口
+    path("api/csrf/", api_views.csrf_token, name="api_csrf"),
     path("api/goods/list/", api_views.goods_list, name="api_goods_list"),
     path("api/goods/detail/", api_views.goods_detail, name="api_goods_detail"),
     path("api/goods/category/", api_views.goods_category, name="api_goods_category"),
