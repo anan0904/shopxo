@@ -1,0 +1,14 @@
+<div class="user-menu">
+    <div class="head">
+        <div class="avatar">{{ shop_user.nickname|default:shop_user.username|slice:":1" }}</div>
+        <div>{{ shop_user.nickname|default:shop_user.username }}</div>
+    </div>
+    <a class="menu-item {% if active == 'center' %}active{% endif %}" href="/user/">个人中心</a>
+    <a class="menu-item {% if active == 'orders' %}active{% endif %}" href="/user/orders/">我的订单</a>
+    <a class="menu-item {% if active == 'address' %}active{% endif %}" href="/user/address/">收货地址</a>
+    <a class="menu-item {% if active == 'favor' %}active{% endif %}" href="/user/favor/">我的收藏</a>
+    <a class="menu-item {% if active == 'message' %}active{% endif %}" href="/user/message/">消息通知</a>
+    <a class="menu-item {% if active == 'profile' %}active{% endif %}" href="/user/profile/">个人资料</a>
+    <a class="menu-item {% if active == 'password' %}active{% endif %}" href="/user/password/">修改密码</a>
+    <a class="menu-item" href="/user/logout/">退出登录</a>
+</div>

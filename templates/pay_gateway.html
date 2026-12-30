@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}模拟支付收银台 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="gateway">
+    <h3 style="margin:0">{{ pay_log.payment_name|default:"模拟支付" }} 收银台</h3>
+    <p class="muted" style="font-size:13px">支付单号：{{ pay_log.log_no }}</p>
+    <div class="amount">¥ {{ pay_log.total_price }}</div>
+    <p class="muted" style="font-size:13px">{{ pay_log.subject }}</p>
+
+    <form method="post" action="/pay/notify/{{ pay_log.payment }}/" class="mt-24">
+        {% csrf_token %}
+        <input type="hidden" name="log_no" value="{{ pay_log.log_no }}">
+        <input type="hidden" name="trade_no" value="MOCK{{ pay_log.log_no }}">
+        <button class="btn btn-primary btn-block" type="submit">确认支付</button>
+    </form>
+    <a class="btn btn-block mt-8" href="/user/orders/">暂不支付，返回订单</a>
+    <p class="tip">这是本地模拟支付网关，点击「确认支付」会以 POST 方式回调<br>/pay/notify/{{ pay_log.payment }}/，模拟第三方异步通知。</p>
+</div>
+{% endblock %}

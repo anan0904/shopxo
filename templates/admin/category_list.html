@@ -1,0 +1,41 @@
+{% extends "admin/base.html" %}
+{% block title %}商品分类{% endblock %}
+{% block page_title %}商品分类{% endblock %}
+{% block m_cat %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title"><h3>分类列表（{{ rows|length }}）</h3><a class="btn btn-primary btn-sm" href="/admin/category/form/">+ 新增分类</a></div>
+    <table class="table">
+        <thead><tr><th style="width:60px">ID</th><th>名称</th><th>上级分类</th><th>商品数</th><th>排序</th><th>状态</th><th>首页推荐</th><th style="width:140px">操作</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+            <tr>
+                <td>{{ row.category.id }}</td>
+                <td>{{ row.category.name }}</td>
+                <td class="muted">{{ row.parent_name }}</td>
+                <td>{{ row.goods_count }}</td>
+                <td>{{ row.category.sort }}</td>
+                <td>{% if row.category.is_enable == 1 %}<span class="tag tag-green">启用</span>{% else %}<span class="tag">禁用</span>{% endif %}</td>
+                <td>{% if row.category.is_home_recommended == 1 %}<span class="tag tag-blue">是</span>{% else %}<span class="muted">否</span>{% endif %}</td>
+                <td>
+                    <a class="btn btn-sm" href="/admin/category/form/{{ row.category.id }}/">编辑</a>
+                    <button class="btn btn-sm btn-danger" data-delete="{{ row.category.id }}">删除</button>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+document.querySelectorAll('[data-delete]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        if (!confirm('确认删除该分类？')) return;
+        fetch('/admin/category/delete/', {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}',
+            'Content-Type': 'application/x-www-form-urlencoded'}, body: 'id=' + btn.dataset.delete})
+            .then(r => r.json()).then(r => r.code === 0 ? location.reload() : alert(r.msg));
+    });
+});
+</script>
+{% endblock %}

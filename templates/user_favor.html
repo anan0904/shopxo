@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}我的收藏 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="user-layout">
+    {% include "includes/user_menu.html" with active="favor" %}
+    <section>
+        <div class="panel">
+            <div class="panel-title"><h3>我的收藏（{{ total }}）</h3></div>
+            {% if cards %}
+                <div class="goods-grid" style="grid-template-columns:repeat(3,1fr)">
+                    {% for goods in cards %}
+                        {% include "includes/goods_card.html" %}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="empty">还没有收藏商品</div>
+            {% endif %}
+        </div>
+    </section>
+</div>
+{% endblock %}

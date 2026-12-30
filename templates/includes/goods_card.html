@@ -1,0 +1,16 @@
+{% load static %}
+<a class="goods-card" href="/goods/{{ goods.id }}/">
+    <div class="cover">
+        <img src="{{ goods.images|default:'/static/images/goods-placeholder.svg' }}" alt="{{ goods.title }}">
+    </div>
+    <div class="info">
+        <div class="title">{{ goods.title }}</div>
+        <div class="meta">
+            <div>
+                <span class="price">¥ {{ goods.price }}</span>
+                {% if goods.original_price %}<span class="muted price-small" style="text-decoration:line-through">¥ {{ goods.original_price }}</span>{% endif %}
+            </div>
+            <span class="sales">销量 {{ goods.sales_count }}</span>
+        </div>
+    </div>
+</a>

@@ -1,14 +1,34 @@
-*.html.php
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Django
+db.sqlite3
+db.sqlite3-journal
+staticfiles/
+media/
+
+# 环境变量
+.env
+
+# 编辑器 / 系统
 .DS_Store
+.idea/
+.vscode/
 .ide
+.tea
+.cursor
+
+# 原始 PHP 工程遗留规则
+*.html.php
 *.log
 *.lock
-.tea
-.idea
-.cursor
-.env
 *.htaccess
 *payment_*_respond.php
 *payment_*_notify.php
 sourcecode/vue3-vite/src/types/auto-imports.d.ts
 sourcecode/vue3-vite/src/types/components.d.ts
+legacy/runtime/

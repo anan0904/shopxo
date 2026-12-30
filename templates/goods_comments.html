@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}商品评价 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="detail-body mt-16">
+    <div class="panel-title"><h3>商品评价</h3><a class="more" href="/goods/{{ goods_id }}/">返回商品 ›</a></div>
+    {% for comment in comments %}
+        <div class="comment-item">
+            <div class="flex-between">
+                <span class="price-small">评分 {{ comment.rating }} 分</span>
+                <span class="muted" style="font-size:12px">{{ comment.add_time|date:"Y-m-d H:i" }}</span>
+            </div>
+            <p style="margin:6px 0">{{ comment.content }}</p>
+            {% if comment.reply %}<p class="muted" style="font-size:12px">商家回复：{{ comment.reply }}</p>{% endif %}
+        </div>
+    {% empty %}
+        <div class="empty">暂无评价</div>
+    {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "admin/base.html" %}
+{% block title %}支付方式{% endblock %}
+{% block page_title %}支付方式{% endblock %}
+{% block m_pay %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title"><h3>支付方式列表</h3></div>
+    <table class="table">
+        <thead><tr><th style="width:60px">ID</th><th>名称</th><th>渠道标识</th><th>说明</th><th>排序</th><th>状态</th><th style="width:100px">操作</th></tr></thead>
+        <tbody>
+        {% for payment in payments %}
+            <tr>
+                <td>{{ payment.id }}</td>
+                <td>{{ payment.name }}</td>
+                <td class="muted">{{ payment.payment }}</td>
+                <td class="muted">{{ payment.desc }}</td>
+                <td>{{ payment.sort }}</td>
+                <td>{% if payment.is_enable == 1 %}<span class="tag tag-green">启用</span>{% else %}<span class="tag">禁用</span>{% endif %}</td>
+                <td><button class="btn btn-sm" data-status="{{ payment.id }}">切换状态</button></td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="7" class="muted">暂无支付方式，可执行 python manage.py seed_demo 初始化</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+document.querySelectorAll('[data-status]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        fetch('/admin/payment/status/', {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}',
+            'Content-Type': 'application/x-www-form-urlencoded'}, body: 'id=' + btn.dataset.status})
+            .then(r => r.json()).then(r => r.code === 0 ? location.reload() : alert(r.msg));
+    });
+});
+</script>
+{% endblock %}

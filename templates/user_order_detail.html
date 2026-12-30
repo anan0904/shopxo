@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}订单详情 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="user-layout">
+    {% include "includes/user_menu.html" with active="orders" %}
+    <section>
+        <div class="panel">
+            <div class="panel-title">
+                <h3>订单详情</h3>
+                <a class="more" href="/user/orders/">返回订单列表 ›</a>
+            </div>
+            <div class="flex-between" style="padding:12px 0;border-bottom:1px solid #ebebeb">
+                <div>
+                    <div>订单号：{{ order.order_no }}</div>
+                    <div class="muted" style="font-size:12px">下单时间：{{ order.add_time }}</div>
+                </div>
+                <div class="text-right">
+                    <span class="tag {% if order.status == 4 %}tag-green{% elif order.status == 1 %}tag-orange{% endif %}">{{ status_text }}</span>
+                    <div class="muted mt-8" style="font-size:12px">支付状态：{{ pay_status_text }}</div>
+                </div>
+            </div>
+
+            {% if address %}
+                <div class="mt-16">
+                    <strong>{{ address.name }}</strong> <span class="muted">{{ address.tel }}</span>
+                    <div class="muted">{{ address.address }}</div>
+                </div>
+            {% endif %}
+
+            <div class="order-items mt-16">
+                {% for item in items %}
+                    <div class="item">
+                        <img src="{{ item.images }}" alt="{{ item.title }}">
+                        <div style="flex:1">
+                            <a href="/goods/{{ item.goods_id }}/">{{ item.title }}</a>
+                            <div class="muted" style="font-size:12px">{{ item.spec_text }}</div>
+                        </div>
+                        <div class="text-right" style="width:120px">
+                            <div class="price">¥ {{ item.price|floatformat:2 }}</div>
+                            <div class="muted">× {{ item.buy_number }}</div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+
+            <div class="mt-16">
+                <div class="sum-line"><span>商品总额</span><span>¥ {{ order.price }}</span></div>
+                <div class="sum-line"><span>运费</span><span>¥ 0.00</span></div>
+                <div class="sum-line"><span>支付方式</span><span>{{ payment.name|default:"未选择" }}</span></div>
+                <div class="sum-line total"><span>实付金额</span><strong>¥ {{ order.total_price }}</strong></div>
+            </div>
+
+            {% if order.user_note %}
+                <div class="mt-16 muted">订单备注：{{ order.user_note }}</div>
+            {% endif %}
+
+            {% if express %}
+                <div class="mt-16">
+                    <strong>物流信息</strong>
+                    <div class="muted">快递单号：{{ express.express_number }}</div>
+                </div>
+            {% endif %}
+
+            <div class="flex-center gap-8 mt-24" style="justify-content:flex-end">
+                {% if can_cancel %}
+                    <form method="post" action="/user/order/cancel/">
+                        {% csrf_token %}<input type="hidden" name="id" value="{{ order.id }}">
+                        <button class="btn btn-sm" type="submit">取消订单</button>
+                    </form>
+                {% endif %}
+                {% if can_pay %}
+                    <a class="btn btn-sm btn-primary" href="/order/pay/{{ order.id }}/">去支付</a>
+                {% endif %}
+                {% if can_collect %}
+                    <form method="post" action="/user/order/collect/">
+                        {% csrf_token %}<input type="hidden" name="id" value="{{ order.id }}">
+                        <button class="btn btn-sm btn-primary" type="submit">确认收货</button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title"><h3>订单动态</h3></div>
+            <table class="params-table">
+                {% for row in history %}
+                    <tr>
+                        <td>{{ row.add_time|date:"Y-m-d H:i" }}</td>
+                        <td>{{ row.msg }}{% if row.creator_name %}（{{ row.creator_name }}）{% endif %}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="2" class="muted">暂无记录</td></tr>
+                {% endfor %}
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

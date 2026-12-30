@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}收货地址 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="user-layout">
+    {% include "includes/user_menu.html" with active="address" %}
+    <section>
+        <div class="panel">
+            <div class="panel-title"><h3>收货地址</h3></div>
+            {% for address in addresses %}
+                <div class="address-card flex-between">
+                    <div>
+                        <strong>{{ address.name }}</strong>
+                        <span class="muted">{{ address.tel }}</span>
+                        {% if address.is_default == 1 %}<span class="tag">默认</span>{% endif %}
+                        <div class="muted mt-8">{{ address.address }}</div>
+                    </div>
+                    <div class="flex-center gap-8">
+                        <a class="btn btn-sm" href="/user/address/?id={{ address.id }}">编辑</a>
+                        <form method="post" action="/user/address/delete/">
+                            {% csrf_token %}
+                            <input type="hidden" name="id" value="{{ address.id }}">
+                            <button class="btn btn-sm" type="submit">删除</button>
+                        </form>
+                    </div>
+                </div>
+            {% empty %}
+                <p class="muted">还没有收货地址</p>
+            {% endfor %}
+        </div>
+
+        <div class="panel">
+            <div class="panel-title"><h3>{% if edit_address %}编辑地址{% else %}新增地址{% endif %}</h3></div>
+            <form method="post" action="/user/address/save/">
+                {% csrf_token %}
+                <input type="hidden" name="id" value="{{ edit_address.id|default:'' }}">
+                <div class="form-grid">
+                    <div class="form-row">
+                        <label>收件人</label>
+                        <input type="text" name="name" value="{{ edit_address.name|default:'' }}" required>
+                    </div>
+                    <div class="form-row">
+                        <label>联系电话</label>
+                        <input type="text" name="tel" value="{{ edit_address.tel|default:'' }}" required>
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-row">
+                        <label>省</label>
+                        <select name="province" data-region="province">
+                            <option value="0">请选择</option>
+                            {% for r in provinces %}
+                                <option value="{{ r.id }}" {% if edit_address.province == r.id %}selected{% endif %}>{{ r.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label>市</label>
+                        <select name="city" data-region="city" data-selected="{{ edit_address.city|default:'' }}">
+                            <option value="0">请选择</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <label>区/县</label>
+                    <select name="county" data-region="county"></select>
+                </div>
+                <div class="form-row">
+                    <label>详细地址</label>
+                    <input type="text" name="address" value="{{ edit_address.address|default:'' }}" required>
+                </div>
+                <div class="form-row">
+                    <label><input type="checkbox" name="is_default" value="1" style="width:auto"
+                                  {% if edit_address.is_default == 1 %}checked{% endif %}> 设为默认地址</label>
+                </div>
+                <button class="btn btn-primary" type="submit">保存地址</button>
+            </form>
+        </div>
+    </section>
+</div>
+{% endblock %}

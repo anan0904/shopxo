@@ -1,0 +1,43 @@
+{% extends "admin/base.html" %}
+{% block title %}品牌编辑{% endblock %}
+{% block page_title %}{% if brand %}编辑品牌{% else %}新增品牌{% endif %}{% endblock %}
+{% block m_brand %}active{% endblock %}
+{% block content %}
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+<div class="card" style="max-width:680px">
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-row">
+            <label>品牌名称 *</label>
+            <input type="text" name="name" value="{{ brand.name|default:'' }}" required>
+        </div>
+        <div class="form-row">
+            <label>Logo 地址</label>
+            <input type="text" name="logo" value="{{ brand.logo|default:'' }}">
+        </div>
+        <div class="form-row">
+            <label>官网地址</label>
+            <input type="text" name="website_url" value="{{ brand.website_url|default:'' }}">
+        </div>
+        <div class="form-row">
+            <label>描述</label>
+            <textarea name="describe">{{ brand.describe|default:'' }}</textarea>
+        </div>
+        <div class="form-grid">
+            <div class="form-row">
+                <label>排序</label>
+                <input type="number" name="sort" value="{{ brand.sort|default:0 }}">
+            </div>
+            <div class="form-row">
+                <label>状态</label>
+                <select name="is_enable">
+                    <option value="1" {% if not brand or brand.is_enable == 1 %}selected{% endif %}>启用</option>
+                    <option value="0" {% if brand and brand.is_enable == 0 %}selected{% endif %}>禁用</option>
+                </select>
+            </div>
+        </div>
+        <button class="btn btn-primary" type="submit">保存</button>
+        <a class="btn" href="/admin/brand/">取消</a>
+    </form>
+</div>
+{% endblock %}

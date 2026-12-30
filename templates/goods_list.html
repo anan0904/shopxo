@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="list-layout">
+    <aside class="filter-panel">
+        <h3>商品分类</h3>
+        <ul>
+            <li><a href="/category/" class="{% if not current_category %}active{% endif %}">全部商品</a></li>
+            {% for node in categories %}
+                <li><a href="/category/{{ node.category.id }}/"
+                       class="{% if current_category and current_category.id == node.category.id %}active{% endif %}">{{ node.category.name }}</a></li>
+                {% for child in node.children %}
+                    <li><a href="/category/{{ child.category.id }}/" style="padding-left:20px"
+                           class="{% if current_category and current_category.id == child.category.id %}active{% endif %}">{{ child.category.name }}</a></li>
+                {% endfor %}
+            {% endfor %}
+        </ul>
+        {% if brands %}
+            <h3 class="mt-16">品牌</h3>
+            <ul>
+                {% for brand in brands %}
+                    <li><a href="/brand/{{ brand.id }}/">{{ brand.name }}</a></li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </aside>
+
+    <section>
+        <div class="sort-bar">
+            <strong style="font-size:14px">{{ title }}</strong>
+            <span class="muted" style="margin-left:8px;font-size:12px">共 {{ page_data.total }} 件</span>
+            <div style="margin-left:auto;display:flex;gap:6px">
+                <a href="?order_by=default{% if keyword %}&keyword={{ keyword }}{% endif %}" class="{% if order_by == 'default' %}active{% endif %}">综合</a>
+                <a href="?order_by=sales{% if keyword %}&keyword={{ keyword }}{% endif %}" class="{% if order_by == 'sales' %}active{% endif %}">销量</a>
+                <a href="?order_by=new{% if keyword %}&keyword={{ keyword }}{% endif %}" class="{% if order_by == 'new' %}active{% endif %}">最新</a>
+                <a href="?order_by=price{% if keyword %}&keyword={{ keyword }}{% endif %}" class="{% if order_by == 'price' %}active{% endif %}">价格</a>
+            </div>
+        </div>
+
+        {% if cards %}
+            <div class="goods-grid">
+                {% for goods in cards %}
+                    {% include "includes/goods_card.html" %}
+                {% endfor %}
+            </div>
+            {% include "includes/pagination.html" with page_data=page_data %}
+        {% else %}
+            <div class="panel empty">
+                <div class="icon">🔍</div>
+                <div>没有找到相关商品{% if keyword %}：{{ keyword }}{% endif %}</div>
+                <a class="btn btn-sm mt-16" href="/category/">看看其他商品</a>
+            </div>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}消息通知 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="user-layout">
+    {% include "includes/user_menu.html" with active="message" %}
+    <section>
+        <div class="panel">
+            <div class="panel-title"><h3>消息通知</h3></div>
+            {% for message in messages %}
+                <div class="comment-item">
+                    <div class="flex-between">
+                        <strong>{{ message.title }}</strong>
+                        <span class="muted" style="font-size:12px">{{ message.add_time|date:"Y-m-d H:i" }}</span>
+                    </div>
+                    <div class="muted mt-8">{{ message.detail }}</div>
+                </div>
+            {% empty %}
+                <div class="empty">暂无消息</div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}

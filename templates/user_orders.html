@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}我的订单 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="user-layout">
+    {% include "includes/user_menu.html" with active="orders" %}
+    <section>
+        <div class="panel">
+            <div class="panel-title"><h3>我的订单</h3></div>
+            <div class="order-tabs">
+                <a href="?status=all" class="{% if status == 'all' %}active{% endif %}">全部</a>
+                <a href="?status=1" class="{% if status == '1' %}active{% endif %}">待付款</a>
+                <a href="?status=2" class="{% if status == '2' %}active{% endif %}">待发货</a>
+                <a href="?status=3" class="{% if status == '3' %}active{% endif %}">待收货</a>
+                <a href="?status=4" class="{% if status == '4' %}active{% endif %}">已完成</a>
+                <a href="?status=5" class="{% if status == '5' %}active{% endif %}">已取消</a>
+            </div>
+
+            {% for order in orders %}
+                <div class="order-card">
+                    <div class="head">
+                        <span>订单号：{{ order.order_no }}</span>
+                        <span>{{ order.status_text }}{% if order.is_under_line %} · 线下支付{% endif %}</span>
+                    </div>
+                    <div class="body">
+                        <img src="{{ order.images }}" alt="{{ order.title }}">
+                        <div style="flex:1">
+                            <a href="/user/order/{{ order.id }}/">{{ order.title }}</a>
+                            <div class="muted" style="font-size:12px">共 {{ order.buy_number_count }} 件 · {{ order.goods_count }} 种商品</div>
+                        </div>
+                        <div class="price">¥ {{ order.total_price|floatformat:2 }}</div>
+                    </div>
+                    <div class="foot">
+                        <a class="btn btn-sm" href="/user/order/{{ order.id }}/">详情</a>
+                        {% if order.status == 1 %}
+                            <a class="btn btn-sm btn-primary" href="/order/pay/{{ order.id }}/">去支付</a>
+                            <form method="post" action="/user/order/cancel/" style="display:inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="id" value="{{ order.id }}">
+                                <button class="btn btn-sm" type="submit">取消订单</button>
+                            </form>
+                        {% elif order.status == 3 %}
+                            <form method="post" action="/user/order/collect/" style="display:inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="id" value="{{ order.id }}">
+                                <button class="btn btn-sm btn-primary" type="submit">确认收货</button>
+                            </form>
+                        {% elif order.status == 4 or order.status == 5 %}
+                            <form method="post" action="/user/order/delete/" style="display:inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="id" value="{{ order.id }}">
+                                <button class="btn btn-sm" type="submit">删除订单</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            {% empty %}
+                <div class="empty">暂无相关订单</div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}

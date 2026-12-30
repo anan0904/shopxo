@@ -1,0 +1,125 @@
+{% extends "admin/base.html" %}
+{% block title %}订单详情{% endblock %}
+{% block page_title %}订单 {{ order.order_no }}{% endblock %}
+{% block m_order %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title">
+        <h3>订单信息</h3>
+        <div class="flex">
+            <span class="tag {% if order.status == 2 %}tag-orange{% elif order.status == 3 %}tag-blue{% elif order.status == 4 %}tag-green{% endif %}">{{ status_text }}</span>
+            <a class="btn btn-sm" href="/admin/order/">返回列表</a>
+        </div>
+    </div>
+    <div class="order-info">
+        <div><span class="k">订单号：</span>{{ order.order_no }}</div>
+        <div><span class="k">下单用户：</span>{{ user.username|default:"-" }}（ID {{ order.user_id }}）</div>
+        <div><span class="k">下单时间：</span>{{ order.add_time|date:"Y-m-d H:i:s" }}</div>
+        <div><span class="k">支付状态：</span>{{ pay_status_text }}{% if order.is_under_line %}（线下支付）{% endif %}</div>
+        <div><span class="k">商品金额：</span>¥ {{ order.price }}</div>
+        <div><span class="k">实付金额：</span><span class="price">¥ {{ order.total_price }}</span></div>
+        <div><span class="k">支付方式：</span>{{ payment.name|default:"未选择" }}</div>
+        <div><span class="k">购买数量：</span>{{ order.buy_number_count }}</div>
+        {% if address %}
+            <div style="grid-column:1/-1"><span class="k">收货信息：</span>{{ address.name }} {{ address.tel }} {{ address.address }}</div>
+        {% endif %}
+        {% if order.user_note %}
+            <div style="grid-column:1/-1"><span class="k">用户备注：</span>{{ order.user_note }}</div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title"><h3>商品明细</h3></div>
+    <div class="items">
+        {% for item in items %}
+            <div class="item">
+                <img src="{{ item.images }}" alt="">
+                <div style="flex:1">
+                    <div>{{ item.title }}</div>
+                    <div class="muted" style="font-size:12px">{{ item.spec_text }}</div>
+                </div>
+                <div style="width:100px" class="text-right">¥ {{ item.price|floatformat:2 }}</div>
+                <div style="width:70px" class="text-right muted">× {{ item.buy_number }}</div>
+                <div style="width:110px" class="text-right price">¥ {{ item.total_price|floatformat:2 }}</div>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title"><h3>订单操作</h3></div>
+    <div class="flex" style="flex-wrap:wrap;gap:10px">
+        {% if order.status == 0 %}
+            <form method="post" action="/admin/order/operate/">
+                {% csrf_token %}<input type="hidden" name="action" value="confirm"><input type="hidden" name="id" value="{{ order.id }}">
+                <button class="btn btn-primary btn-sm" type="submit">确认订单</button>
+            </form>
+        {% endif %}
+        {% if order.status == 1 and order.pay_status == 0 %}
+            <form method="post" action="/admin/order/operate/">
+                {% csrf_token %}<input type="hidden" name="action" value="offline_pay"><input type="hidden" name="id" value="{{ order.id }}">
+                <button class="btn btn-primary btn-sm" type="submit">确认线下收款</button>
+            </form>
+        {% endif %}
+        {% if order.status == 1 or order.status == 0 %}
+            <form method="post" action="/admin/order/operate/" onsubmit="return confirm('确认取消该订单？')">
+                {% csrf_token %}<input type="hidden" name="action" value="cancel"><input type="hidden" name="id" value="{{ order.id }}">
+                <button class="btn btn-sm" type="submit">取消订单</button>
+            </form>
+        {% endif %}
+        {% if order.status != 4 and order.status != 5 and order.status != 6 %}
+            <form method="post" action="/admin/order/operate/" onsubmit="return confirm('确认关闭该订单？')">
+                {% csrf_token %}<input type="hidden" name="action" value="close"><input type="hidden" name="id" value="{{ order.id }}">
+                <button class="btn btn-sm btn-danger" type="submit">关闭订单</button>
+            </form>
+        {% endif %}
+    </div>
+
+    {% if order.status == 2 %}
+        <form method="post" action="/admin/order/operate/" class="mt-16">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delivery">
+            <input type="hidden" name="id" value="{{ order.id }}">
+            <div class="form-grid-3">
+                <div class="form-row">
+                    <label>快递公司</label>
+                    <select name="express_id">
+                        <option value="0">无需物流</option>
+                        {% for express in expresses %}
+                            <option value="{{ express.id }}">{{ express.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-row">
+                    <label>快递单号</label>
+                    <input type="text" name="express_number" placeholder="填写单号则记录物流">
+                </div>
+                <div class="form-row">
+                    <label>备注</label>
+                    <input type="text" name="note">
+                </div>
+            </div>
+            <button class="btn btn-primary btn-sm" type="submit">确认发货</button>
+        </form>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="card-title"><h3>订单动态</h3></div>
+    <table class="table">
+        <thead><tr><th style="width:180px">时间</th><th>内容</th><th style="width:120px">操作人</th></tr></thead>
+        <tbody>
+        {% for row in history %}
+            <tr>
+                <td class="muted">{{ row.add_time|date:"Y-m-d H:i:s" }}</td>
+                <td>{{ row.msg }}</td>
+                <td class="muted">{{ row.creator_name|default:"系统" }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="3" class="muted">暂无记录</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

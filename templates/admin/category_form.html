@@ -1,0 +1,56 @@
+{% extends "admin/base.html" %}
+{% block title %}分类编辑{% endblock %}
+{% block page_title %}{% if category %}编辑分类{% else %}新增分类{% endif %}{% endblock %}
+{% block m_cat %}active{% endblock %}
+{% block content %}
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+<div class="card" style="max-width:680px">
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-row">
+            <label>分类名称 *</label>
+            <input type="text" name="name" value="{{ category.name|default:'' }}" required>
+        </div>
+        <div class="form-row">
+            <label>上级分类</label>
+            <select name="pid">
+                <option value="0">顶级分类</option>
+                {% for item in categories %}
+                    <option value="{{ item.id }}" {% if category.pid == item.id %}selected{% endif %}>{{ item.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-row">
+            <label>副标题</label>
+            <input type="text" name="vice_name" value="{{ category.vice_name|default:'' }}">
+        </div>
+        <div class="form-row">
+            <label>分类图标地址</label>
+            <input type="text" name="icon" value="{{ category.icon|default:'' }}">
+        </div>
+        <div class="form-row">
+            <label>描述</label>
+            <input type="text" name="describe" value="{{ category.describe|default:'' }}">
+        </div>
+        <div class="form-grid">
+            <div class="form-row">
+                <label>排序</label>
+                <input type="number" name="sort" value="{{ category.sort|default:0 }}">
+            </div>
+            <div class="form-row">
+                <label>状态</label>
+                <select name="is_enable">
+                    <option value="1" {% if not category or category.is_enable == 1 %}selected{% endif %}>启用</option>
+                    <option value="0" {% if category and category.is_enable == 0 %}selected{% endif %}>禁用</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-row">
+            <label><input type="checkbox" name="is_home_recommended" value="1"
+                          {% if category.is_home_recommended == 1 %}checked{% endif %}> 首页推荐</label>
+        </div>
+        <button class="btn btn-primary" type="submit">保存</button>
+        <a class="btn" href="/admin/category/">取消</a>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}操作提示 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="panel mt-24 text-center" style="padding:60px 20px">
+    <div style="font-size:44px">⚠️</div>
+    <h2 style="margin:12px 0">{{ message }}</h2>
+    <div class="flex-center gap-8 mt-24" style="justify-content:center">
+        <a class="btn" href="/">返回首页</a>
+        <a class="btn btn-primary" href="/cart/">返回购物车</a>
+    </div>
+</div>
+{% endblock %}

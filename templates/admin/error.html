@@ -1,0 +1,9 @@
+{% extends "admin/base.html" %}
+{% block title %}操作提示{% endblock %}
+{% block page_title %}操作提示{% endblock %}
+{% block content %}
+<div class="card text-right" style="text-align:center;padding:60px 20px">
+    <h3>{{ message }}</h3>
+    <a class="btn btn-primary mt-16" href="/admin/">返回仪表盘</a>
+</div>
+{% endblock %}

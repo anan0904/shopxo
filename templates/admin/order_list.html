@@ -1,0 +1,41 @@
+{% extends "admin/base.html" %}
+{% block title %}订单管理{% endblock %}
+{% block page_title %}订单管理{% endblock %}
+{% block m_order %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <form class="filter-bar" method="get">
+        <input type="text" name="keyword" value="{{ keyword }}" placeholder="订单号 / 备注">
+        <select name="status">
+            <option value="all">全部状态</option>
+            {% for key, text in status_text_map.items %}
+                <option value="{{ key }}" {% if status == key|stringformat:'s' %}selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+        </select>
+        <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+        <a class="btn btn-sm" href="/admin/order/">重置</a>
+    </form>
+
+    <table class="table">
+        <thead><tr><th>订单号</th><th>商品</th><th>件数</th><th>金额</th><th>支付</th><th>状态</th><th>下单时间</th><th style="width:100px">操作</th></tr></thead>
+        <tbody>
+        {% for order in orders %}
+            <tr>
+                <td>{{ order.order_no }}</td>
+                <td>{{ order.title|truncatechars:26 }}</td>
+                <td>{{ order.buy_number_count }}</td>
+                <td class="price">¥ {{ order.total_price|floatformat:2 }}</td>
+                <td>{% if order.pay_status == 1 %}<span class="tag tag-green">已支付</span>{% else %}<span class="tag tag-red">未支付</span>{% endif %}
+                    {% if order.is_under_line %}<span class="tag">线下</span>{% endif %}</td>
+                <td><span class="tag {% if order.status == 2 %}tag-orange{% elif order.status == 3 %}tag-blue{% elif order.status == 4 %}tag-green{% endif %}">{{ order.status_text }}</span></td>
+                <td class="muted">{{ order.add_time|date:"Y-m-d H:i" }}</td>
+                <td><a class="btn btn-sm" href="/admin/order/{{ order.id }}/">处理</a></td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="8" class="muted">暂无订单</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% include "admin/includes/pagination.html" with page_data=page_data %}
+</div>
+{% endblock %}

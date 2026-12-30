@@ -1,0 +1,28 @@
+{% extends "admin/base.html" %}
+{% block title %}文章管理{% endblock %}
+{% block page_title %}文章管理{% endblock %}
+{% block m_article %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title"><h3>文章列表</h3><span class="muted" style="font-size:12px">文章新增/编辑沿用原系统数据，可在前台文章页查看</span></div>
+    <table class="table">
+        <thead><tr><th style="width:60px">ID</th><th>标题</th><th>描述</th><th>阅读量</th><th>首页推荐</th><th>状态</th><th>发布时间</th></tr></thead>
+        <tbody>
+        {% for article in articles %}
+            <tr>
+                <td>{{ article.id }}</td>
+                <td><a href="/article/{{ article.id }}/" target="_blank">{{ article.title }}</a></td>
+                <td class="muted">{{ article.describe|truncatechars:40 }}</td>
+                <td>{{ article.access_count }}</td>
+                <td>{% if article.is_home_recommended == 1 %}<span class="tag tag-blue">是</span>{% else %}否{% endif %}</td>
+                <td>{% if article.is_enable == 1 %}<span class="tag tag-green">启用</span>{% else %}<span class="tag">禁用</span>{% endif %}</td>
+                <td class="muted">{{ article.add_time|date:"Y-m-d" }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="7" class="muted">暂无文章</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% include "admin/includes/pagination.html" with page_data=page_data %}
+</div>
+{% endblock %}

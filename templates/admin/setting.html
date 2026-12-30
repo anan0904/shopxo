@@ -1,0 +1,20 @@
+{% extends "admin/base.html" %}
+{% block title %}站点设置{% endblock %}
+{% block page_title %}站点设置{% endblock %}
+{% block m_setting %}active{% endblock %}
+{% block content %}
+{% if message %}<div class="alert alert-success">{{ message }}</div>{% endif %}
+<div class="card" style="max-width:760px">
+    <div class="card-title"><h3>基础配置（sxo_config）</h3></div>
+    <form method="post">
+        {% csrf_token %}
+        {% for row in rows %}
+            <div class="form-row">
+                <label>{{ row.label }} <span class="muted" style="font-size:12px">({{ row.key }})</span></label>
+                <input type="text" name="{{ row.key }}" value="{{ row.value }}">
+            </div>
+        {% endfor %}
+        <button class="btn btn-primary" type="submit">保存设置</button>
+    </form>
+</div>
+{% endblock %}

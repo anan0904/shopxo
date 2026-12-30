@@ -1,0 +1,11 @@
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>站点维护中</title>
+<link rel="stylesheet" href="{% static 'css/style.css' %}"></head>
+<body>
+<div class="panel wrap text-center" style="margin-top:80px;padding:60px 20px">
+    <h1 style="color:#e93b3d">站点维护中</h1>
+    <div class="muted">{{ close_reason|safe }}</div>
+</div>
+</body>
+</html>

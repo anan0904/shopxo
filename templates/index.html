@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block nav_home %}active{% endblock %}
+{% block content %}
+{% if notice %}
+<div class="notice-bar"><span class="tag">公告</span><span>{{ notice|safe }}</span></div>
+{% endif %}
+
+<div class="home-hero">
+    <ul class="cat-menu">
+        {% for node in categories %}
+            <li><a href="/category/{{ node.category.id }}/">{{ node.category.name }}
+                <span class="muted" style="font-size:12px"> ›</span></a></li>
+        {% endfor %}
+    </ul>
+    <div class="slider">
+        {% for slide in sliders %}
+            <div class="slide {% if forloop.first %}active{% endif %}">
+                {% if slide.event_value %}<a href="{{ slide.event_value }}">{% endif %}
+                <img src="{{ slide.images_url }}" alt="{{ slide.name }}">
+                {% if slide.event_value %}</a>{% endif %}
+            </div>
+        {% empty %}
+            <div class="slide active" style="display:flex;align-items:center;justify-content:center;background:#fff5f5">
+                <div class="text-center">
+                    <h2 style="color:#e93b3d;margin:0">ShopXO 商城</h2>
+                    <p class="muted">Django 重构版 · 商品 / 购物车 / 订单 / 支付全链路</p>
+                </div>
+            </div>
+        {% endfor %}
+        <div class="dots">
+            {% for slide in sliders %}<span class="{% if forloop.first %}active{% endif %}"></span>{% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="quick-cats">
+    {% for node in recommend_categories %}
+        <a href="/category/{{ node.category.id }}/">
+            <img src="{{ node.category.icon|default:'/static/images/goods-placeholder.svg' }}" alt="{{ node.category.name }}">
+            <span>{{ node.category.name }}</span>
+        </a>
+    {% endfor %}
+</div>
+
+<div class="panel mt-24">
+    <div class="panel-title">
+        <h2>热销推荐</h2>
+        <a class="more" href="/category/?order_by=sales">查看更多 ›</a>
+    </div>
+    <div class="goods-grid">
+        {% for goods in hot_goods %}
+            {% include "includes/goods_card.html" %}
+        {% empty %}
+            <div class="empty">暂无商品</div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-title">
+        <h2>新品上架</h2>
+        <a class="more" href="/category/?order_by=new">查看更多 ›</a>
+    </div>
+    <div class="goods-grid">
+        {% for goods in new_goods %}
+            {% include "includes/goods_card.html" %}
+        {% empty %}
+            <div class="empty">暂无商品</div>
+        {% endfor %}
+    </div>
+</div>
+
+{% if brands %}
+<div class="panel">
+    <div class="panel-title"><h2>品牌专区</h2><a class="more" href="/brand/">全部品牌 ›</a></div>
+    <div class="brand-row">
+        {% for brand in brands %}
+            <a href="/brand/{{ brand.id }}/">
+                {% if brand.logo %}
+                    <img src="{{ brand.logo }}" alt="{{ brand.name }}">
+                {% else %}
+                    <div style="height:46px;line-height:46px;font-weight:600">{{ brand.name }}</div>
+                {% endif %}
+            </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% if articles %}
+<div class="panel">
+    <div class="panel-title"><h2>商城资讯</h2><a class="more" href="/article/">更多资讯 ›</a></div>
+    <div class="goods-grid" style="grid-template-columns:repeat(4,1fr)">
+        {% for article in articles %}
+            <a class="goods-card" href="/article/{{ article.id }}/">
+                <div class="cover" style="height:140px">
+                    <img src="{{ article.cover|default:'/static/images/goods-placeholder.svg' }}" alt="{{ article.title }}">
+                </div>
+                <div class="info">
+                    <div class="title" style="height:auto">{{ article.title }}</div>
+                    <div class="muted" style="font-size:12px">{{ article.describe|truncatechars:40 }}</div>
+                </div>
+            </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

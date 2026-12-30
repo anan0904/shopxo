@@ -1,0 +1,45 @@
+{% extends "admin/base.html" %}
+{% block title %}用户管理{% endblock %}
+{% block page_title %}用户管理{% endblock %}
+{% block m_user %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <form class="filter-bar" method="get">
+        <input type="text" name="keyword" value="{{ keyword }}" placeholder="帐号 / 手机号">
+        <button class="btn btn-primary btn-sm" type="submit">搜索</button>
+        <a class="btn btn-sm" href="/admin/user/">重置</a>
+    </form>
+    <table class="table">
+        <thead><tr><th style="width:60px">ID</th><th>帐号</th><th>昵称</th><th>手机号</th><th>订单数</th><th>积分</th><th>注册时间</th><th>状态</th><th style="width:100px">操作</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+            <tr>
+                <td>{{ row.user.id }}</td>
+                <td>{{ row.user.username }}</td>
+                <td>{{ row.user.nickname|default:"-" }}</td>
+                <td class="muted">{{ row.user.mobile|default:"-" }}</td>
+                <td>{{ row.order_count }}</td>
+                <td>{{ row.user.integral }}</td>
+                <td class="muted">{{ row.user.add_time|date:"Y-m-d" }}</td>
+                <td>{% if row.user.status == 0 %}<span class="tag tag-green">正常</span>{% else %}<span class="tag tag-red">禁用</span>{% endif %}</td>
+                <td><button class="btn btn-sm" data-status="{{ row.user.id }}">{% if row.user.status == 0 %}禁用{% else %}启用{% endif %}</button></td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="9" class="muted">暂无用户</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% include "admin/includes/pagination.html" with page_data=page_data %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+document.querySelectorAll('[data-status]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        fetch('/admin/user/status/', {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}',
+            'Content-Type': 'application/x-www-form-urlencoded'}, body: 'id=' + btn.dataset.status})
+            .then(r => r.json()).then(r => r.code === 0 ? location.reload() : alert(r.msg));
+    });
+});
+</script>
+{% endblock %}

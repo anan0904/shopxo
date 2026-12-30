@@ -1,0 +1,45 @@
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}管理后台{% endblock %} - ShopXO</title>
+    <link rel="stylesheet" href="{% static 'css/admin.css' %}">
+</head>
+<body>
+<div class="layout">
+    <aside class="sidebar">
+        <div class="brand">ShopXO 管理后台</div>
+        <div class="group">概览</div>
+        <a href="/admin/" class="{% block m_dash %}{% endblock %}">仪表盘</a>
+        <div class="group">商品</div>
+        <a href="/admin/goods/" class="{% block m_goods %}{% endblock %}">商品管理</a>
+        <a href="/admin/category/" class="{% block m_cat %}{% endblock %}">商品分类</a>
+        <a href="/admin/brand/" class="{% block m_brand %}{% endblock %}">品牌管理</a>
+        <div class="group">交易</div>
+        <a href="/admin/order/" class="{% block m_order %}{% endblock %}">订单管理</a>
+        <a href="/admin/payment/" class="{% block m_pay %}{% endblock %}">支付方式</a>
+        <a href="/admin/user/" class="{% block m_user %}{% endblock %}">用户管理</a>
+        <div class="group">内容</div>
+        <a href="/admin/article/" class="{% block m_article %}{% endblock %}">文章管理</a>
+        <a href="/admin/setting/" class="{% block m_setting %}{% endblock %}">站点设置</a>
+        <div class="group">其他</div>
+        <a href="/" target="_blank">前台首页</a>
+        <a href="/admin/logout/">退出登录</a>
+    </aside>
+    <div class="main">
+        <div class="topbar">
+            <div class="title">{% block page_title %}管理后台{% endblock %}</div>
+            <div class="right">
+                <span>{{ shop_admin.username }}</span>
+                <a href="/admin/logout/">退出</a>
+            </div>
+        </div>
+        <div class="content">
+            {% block content %}{% endblock %}
+        </div>
+    </div>
+</div>
+{% block script %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}{{ goods.title }} - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="detail-top" data-goods-detail data-goods-id="{{ goods.id }}"
+     data-spec-bases='{{ spec_bases_json|safe }}' data-spec-values='{{ spec_values_json|safe }}'>
+    <div class="gallery">
+        <div class="main-img">
+            <img id="main-image" src="{{ images.0 }}" alt="{{ goods.title }}">
+        </div>
+        <div class="thumbs">
+            {% for img in images %}
+                <img src="{{ img }}" class="{% if forloop.first %}active{% endif %}"
+                     onclick="document.getElementById('main-image').src=this.src;
+                              document.querySelectorAll('.thumbs img').forEach(i=>i.classList.remove('active'));
+                              this.classList.add('active');">
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="detail-info">
+        <h1>{{ goods.title }}</h1>
+        {% if goods.simple_desc %}<p class="muted">{{ goods.simple_desc }}</p>{% endif %}
+
+        <div class="price-box">
+            <div>
+                <span class="now" data-price>¥ {{ goods.price }}</span>
+                {% if goods.original_price %}<span class="old" data-old-price>¥ {{ goods.original_price }}</span>{% endif %}
+            </div>
+            <div class="muted mt-8" style="font-size:12px">
+                库存 <span data-stock>{{ goods.inventory }}</span> {{ goods.inventory_unit }} ·
+                销量 {{ goods.sales_count }} · 访问 {{ goods.access_count }}
+            </div>
+        </div>
+
+        <div class="mt-16">
+            {% if brand %}
+                <div class="attr-row"><span class="label">品牌</span><span>{{ brand.name }}</span></div>
+            {% endif %}
+            {% if categories %}
+                <div class="attr-row"><span class="label">分类</span>
+                    <span>{% for c in categories %}<a href="/category/{{ c.id }}/">{{ c.name }}</a>{% if not forloop.last %} / {% endif %}{% endfor %}</span>
+                </div>
+            {% endif %}
+            <div class="attr-row"><span class="label">配送</span><span>快递配送 · 支持货到付款</span></div>
+            {% for group in spec_types %}
+                <div class="attr-row" data-spec-group="{{ group.name }}">
+                    <span class="label">{{ group.name }}</span>
+                    <div class="spec-values">
+                        {% for value in group.values %}
+                            <button type="button" data-value="{{ value.name }}">{{ value.name }}</button>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endfor %}
+            <div class="attr-row">
+                <span class="label">数量</span>
+                <div class="qty">
+                    <button type="button" data-qty-btn="-1">-</button>
+                    <input type="number" value="{{ min_number }}" min="1" data-qty>
+                    <button type="button" data-qty-btn="1">+</button>
+                </div>
+                <span class="muted" style="font-size:12px;margin-left:8px">起购 {{ min_number }}{% if max_number %} · 限购 {{ max_number }}{% endif %}</span>
+            </div>
+        </div>
+
+        <div class="buy-actions">
+            <button class="btn btn-primary" data-buy>立即购买</button>
+            <button class="btn" data-cart>加入购物车</button>
+            <button class="btn {% if is_favor %}btn-primary{% endif %}" data-favor="{{ goods.id }}">
+                {% if is_favor %}已收藏{% else %}收藏{% endif %}
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="detail-body">
+    <div class="panel-title"><h3>商品参数</h3></div>
+    {% if params %}
+        <table class="params-table">
+            {% for p in params %}
+                <tr><td>{{ p.name }}</td><td>{{ p.value }}</td></tr>
+            {% endfor %}
+            {% if goods.coding %}<tr><td>商品编码</td><td>{{ goods.coding }}</td></tr>{% endif %}
+            {% if goods.model %}<tr><td>商品型号</td><td>{{ goods.model }}</td></tr>{% endif %}
+        </table>
+    {% else %}
+        <p class="muted">暂无参数信息</p>
+    {% endif %}
+</div>
+
+<div class="detail-body">
+    <div class="panel-title">
+        <h3>商品评价（{{ comment_total }}）</h3>
+        <a class="more" href="/goods/{{ goods.id }}/comments/">全部评价 ›</a>
+    </div>
+    {% for comment in comments %}
+        <div class="comment-item">
+            <div class="flex-between">
+                <span class="price-small">评分 {{ comment.rating }} 分</span>
+                <span class="muted" style="font-size:12px">{{ comment.add_time }}</span>
+            </div>
+            <p style="margin:6px 0">{{ comment.content }}</p>
+            {% if comment.reply %}<p class="muted" style="font-size:12px">商家回复：{{ comment.reply }}</p>{% endif %}
+        </div>
+    {% empty %}
+        <p class="muted">暂无评价</p>
+    {% endfor %}
+</div>
+
+<div class="detail-body">
+    <div class="panel-title"><h3>商品详情</h3></div>
+    <div class="content">{{ goods.content_web|safe }}</div>
+</div>
+
+{% if related %}
+<div class="panel mt-16">
+    <div class="panel-title"><h2>相关推荐</h2></div>
+    <div class="goods-grid">
+        {% for item in related %}
+            {% include "includes/goods_card.html" with goods=item %}
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

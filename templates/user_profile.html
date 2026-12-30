@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}个人资料 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="user-layout">
+    {% include "includes/user_menu.html" with active="profile" %}
+    <section>
+        <div class="panel" style="max-width:620px">
+            <div class="panel-title"><h3>个人资料</h3></div>
+            {% if message %}<div class="alert {% if success %}alert-success{% else %}alert-error{% endif %}">{{ message }}</div>{% endif %}
+            <form method="post">
+                {% csrf_token %}
+                <div class="form-grid">
+                    <div class="form-row">
+                        <label>昵称</label>
+                        <input type="text" name="nickname" value="{{ user.nickname|default:'' }}">
+                    </div>
+                    <div class="form-row">
+                        <label>性别</label>
+                        <select name="gender">
+                            <option value="0" {% if user.gender == 0 %}selected{% endif %}>保密</option>
+                            <option value="1" {% if user.gender == 1 %}selected{% endif %}>女</option>
+                            <option value="2" {% if user.gender == 2 %}selected{% endif %}>男</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-row">
+                        <label>手机号码</label>
+                        <input type="text" name="mobile" value="{{ user.mobile|default:'' }}">
+                    </div>
+                    <div class="form-row">
+                        <label>邮箱</label>
+                        <input type="email" name="email" value="{{ user.email|default:'' }}">
+                    </div>
+                </div>
+                <button class="btn btn-primary" type="submit">保存修改</button>
+            </form>
+        </div>
+    </section>
+</div>
+{% endblock %}

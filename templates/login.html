@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}登录 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="login-wrap">
+    <h2>会员登录</h2>
+    {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="referer" value="{{ referer }}">
+        <div class="form-row">
+            <label>帐号 / 手机号 / 邮箱</label>
+            <input type="text" name="accounts" value="{{ accounts|default:'' }}" placeholder="请输入帐号" required>
+        </div>
+        <div class="form-row">
+            <label>密码</label>
+            <input type="password" name="pwd" placeholder="请输入密码" required>
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">登录</button>
+    </form>
+    <p class="muted text-center mt-16" style="font-size:13px">
+        还没有帐号？<a href="/user/register/">立即注册</a>
+    </p>
+    <p class="muted text-center" style="font-size:12px">演示帐号：demo / 123456</p>
+</div>
+{% endblock %}

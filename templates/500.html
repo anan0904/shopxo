@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}服务器错误 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="panel mt-24 text-center" style="padding:70px 20px">
+    <div style="font-size:52px;font-weight:700;color:#e93b3d">500</div>
+    <p class="muted">服务器开小差了，请稍后再试</p>
+    <a class="btn btn-primary mt-16" href="/">返回首页</a>
+</div>
+{% endblock %}

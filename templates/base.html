@@ -1,0 +1,96 @@
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{{ site.title }}{% endblock %}</title>
+    <meta name="keywords" content="{{ site.keywords }}">
+    <meta name="description" content="{{ site.description }}">
+    <link rel="icon" href="{% static 'images/logo.svg' %}">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+{% csrf_token %}
+<div class="topbar">
+    <div class="wrap">
+        <div>欢迎来到 {{ site.name }}！</div>
+        <div class="links">
+            {% if shop_user %}
+                <a href="/user/">{{ shop_user.nickname|default:shop_user.username }}</a>
+                <a href="/user/orders/">我的订单</a>
+                <a href="/user/logout/">退出</a>
+            {% else %}
+                <a href="/user/login/">登录</a>
+                <a href="/user/register/">注册</a>
+            {% endif %}
+            <a href="/admin/">管理后台</a>
+        </div>
+    </div>
+</div>
+
+<header class="header">
+    <div class="wrap">
+        <a class="logo" href="/">
+            <img src="{{ site.logo }}" alt="{{ site.name }}">
+            <span>{{ site.name }}</span>
+        </a>
+        <form class="search-box" action="/search/" method="get">
+            <input type="text" name="keyword" placeholder="搜索商品名称、型号、关键字" value="{{ keyword|default:'' }}">
+            <button type="submit">搜索</button>
+        </form>
+        <div class="header-actions">
+            <a href="/user/favor/">我的收藏</a>
+            <a class="cart-link" href="/cart/">购物车 <strong data-cart-total>{{ cart_total }}</strong></a>
+        </div>
+    </div>
+</header>
+
+<nav class="nav-bar">
+    <div class="wrap">
+        <a href="/" class="{% block nav_home %}{% endblock %}">首页</a>
+        <a href="/category/">全部分类</a>
+        <a href="/brand/">品牌专区</a>
+        <a href="/article/">商城资讯</a>
+        {% for nav in navs %}
+            <a href="{{ nav.url }}" {% if nav.is_new_window_open == 1 %}target="_blank"{% endif %}>{{ nav.name }}</a>
+        {% endfor %}
+    </div>
+</nav>
+
+<main class="wrap">
+    {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+    <div class="wrap">
+        <div class="cols">
+            <div>
+                <h4>购物指南</h4>
+                <a href="/article/">购物流程</a>
+                <a href="/article/">支付方式</a>
+                <a href="/article/">售后服务</a>
+            </div>
+            <div>
+                <h4>配送方式</h4>
+                <a href="/article/">快递配送</a>
+                <a href="/article/">门店自提</a>
+            </div>
+            <div>
+                <h4>关于我们</h4>
+                <a href="/article/">公司介绍</a>
+                <a href="/article/">联系我们</a>
+            </div>
+            <div>
+                <h4>联系我们</h4>
+                <p>客服电话：{{ site.phone|default:"400-000-0000" }}</p>
+                <p>邮箱：{{ site.email|default:"service@shopxo.local" }}</p>
+            </div>
+        </div>
+        <div class="copy">{{ site.copyright|safe }} · Powered by ShopXO Django 重构版</div>
+    </div>
+</footer>
+<script src="{% static 'js/shop.js' %}"></script>
+{% block script %}{% endblock %}
+</body>
+</html>

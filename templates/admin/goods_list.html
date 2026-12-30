@@ -1,0 +1,83 @@
+{% extends "admin/base.html" %}
+{% block title %}商品管理{% endblock %}
+{% block page_title %}商品管理{% endblock %}
+{% block m_goods %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <form class="filter-bar" method="get">
+        <input type="text" name="keyword" value="{{ keyword }}" placeholder="商品标题关键字">
+        <select name="category_id">
+            <option value="">全部分类</option>
+            {% for category in categories %}
+                <option value="{{ category.id }}" {% if category_id == category.id|stringformat:'s' %}selected{% endif %}>{{ category.name }}</option>
+            {% endfor %}
+        </select>
+        <select name="is_shelves">
+            <option value="">全部状态</option>
+            <option value="1" {% if is_shelves == '1' %}selected{% endif %}>已上架</option>
+            <option value="0" {% if is_shelves == '0' %}selected{% endif %}>已下架</option>
+        </select>
+        <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+        <a class="btn btn-sm" href="/admin/goods/">重置</a>
+        <a class="btn btn-primary btn-sm" href="/admin/goods/form/" style="margin-left:auto">+ 新增商品</a>
+    </form>
+
+    <table class="table">
+        <thead>
+        <tr><th style="width:60px">ID</th><th>商品</th><th style="width:110px">价格</th><th style="width:90px">库存</th>
+            <th style="width:80px">销量</th><th style="width:100px">状态</th><th style="width:180px">操作</th></tr>
+        </thead>
+        <tbody>
+        {% for goods in goods_list %}
+            <tr>
+                <td>{{ goods.id }}</td>
+                <td class="flex">
+                    <img class="thumb" src="{{ goods.images|default:'/static/images/goods-placeholder.svg' }}" alt="">
+                    <div>
+                        <div>{{ goods.title|truncatechars:40 }}</div>
+                        <div class="muted" style="font-size:12px">{{ goods.simple_desc|truncatechars:30 }}</div>
+                    </div>
+                </td>
+                <td class="price">¥ {{ goods.price }}</td>
+                <td>{{ goods.inventory }}</td>
+                <td>{{ goods.sales_count }}</td>
+                <td>
+                    {% if goods.is_shelves == 1 %}<span class="tag tag-green">已上架</span>
+                    {% else %}<span class="tag">已下架</span>{% endif %}
+                </td>
+                <td>
+                    <a class="btn btn-sm" href="/admin/goods/form/{{ goods.id }}/">编辑</a>
+                    <button class="btn btn-sm" data-status="{{ goods.id }}">上下架</button>
+                    <button class="btn btn-sm btn-danger" data-delete="{{ goods.id }}">删除</button>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="7" class="muted">暂无商品</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% include "admin/includes/pagination.html" with page_data=page_data %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+function post(url, data) {
+    const body = new URLSearchParams(data);
+    return fetch(url, {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}', 'X-Requested-With': 'XMLHttpRequest',
+        'Content-Type': 'application/x-www-form-urlencoded'}, body: body.toString()}).then(r => r.json());
+}
+document.querySelectorAll('[data-status]').forEach(btn => {
+    btn.addEventListener('click', () => post('/admin/goods/status/', {id: btn.dataset.status}).then(r => {
+        if (r.code === 0) location.reload(); else alert(r.msg);
+    }));
+});
+document.querySelectorAll('[data-delete]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        if (!confirm('确认删除该商品？')) return;
+        post('/admin/goods/delete/', {id: btn.dataset.delete}).then(r => {
+            if (r.code === 0) location.reload(); else alert(r.msg);
+        });
+    });
+});
+</script>
+{% endblock %}

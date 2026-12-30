@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}注册 - {{ site.title }}{% endblock %}
+{% block content %}
+<div class="login-wrap">
+    <h2>注册新帐号</h2>
+    {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="referer" value="{{ referer }}">
+        <div class="form-row">
+            <label>帐号</label>
+            <input type="text" name="username" value="{{ form.username|default:'' }}" placeholder="3~30 个字符" required>
+        </div>
+        <div class="form-row">
+            <label>密码</label>
+            <input type="password" name="pwd" placeholder="不少于 6 位" required>
+        </div>
+        <div class="form-row">
+            <label>确认密码</label>
+            <input type="password" name="pwd_confirm" placeholder="再次输入密码" required>
+        </div>
+        <div class="form-row">
+            <label>手机号（选填）</label>
+            <input type="text" name="mobile" value="{{ form.mobile|default:'' }}">
+        </div>
+        <div class="form-row">
+            <label>邮箱（选填）</label>
+            <input type="email" name="email" value="{{ form.email|default:'' }}">
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">注册</button>
+    </form>
+    <p class="muted text-center mt-16" style="font-size:13px">已有帐号？<a href="/user/login/">去登录</a></p>
+</div>
+{% endblock %}

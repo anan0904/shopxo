@@ -1,0 +1,547 @@
+"""后台管理视图（原 app/admin/controller/* 的核心子集）。
+
+登录、仪表盘、商品/分类/品牌管理、订单管理、用户管理、支付方式、站点设置。
+"""
+from __future__ import annotations
+
+import json
+
+from django.db.models import Sum
+from django.http import HttpResponseRedirect
+from django.shortcuts import render
+from django.views.decorators.http import require_POST
+
+from apps.core.models import Article, Express
+from apps.goods.models import (
+    Brand,
+    Goods,
+    GoodsCategory,
+    GoodsCategoryJoin,
+    GoodsPhoto,
+    GoodsSpecBase,
+)
+from apps.order.models import Order, Payment
+from apps.user.models import User
+from services import config as config_service
+from services import goods as goods_service
+from services import order as order_service
+from services.common import (
+    admin_login_required,
+    current_admin,
+    is_ajax,
+    json_response,
+    now_ts,
+    ok,
+    paginate,
+    page_size_default,
+)
+
+GOODS_FIELDS = [
+    "title", "brand_id", "simple_desc", "images", "price", "original_price",
+    "inventory", "inventory_unit", "buy_min_number", "buy_max_number",
+    "is_shelves", "content_web", "seo_title", "seo_keywords", "seo_desc", "sort_level",
+]
+
+
+# --------------------------------------------------------------------------
+# 登录
+# --------------------------------------------------------------------------
+def login_view(request):
+    if current_admin(request):
+        return HttpResponseRedirect("/admin/")
+    error = ""
+    if request.method == "POST":
+        from apps.adminpanel.models import Admin
+        from services.user import pwd_encrypt
+
+        accounts = (request.POST.get("accounts") or "").strip()
+        pwd = request.POST.get("pwd") or ""
+        admin = Admin.objects.filter(username=accounts, status=0).first() or \
+            Admin.objects.filter(mobile=accounts, status=0).first() or \
+            Admin.objects.filter(email=accounts, status=0).first()
+        if not admin:
+            error = "管理员帐号不存在"
+        elif admin.login_pwd != pwd_encrypt(pwd, admin.login_salt):
+            error = "密码错误"
+        else:
+            admin.login_total = admin.login_total + 1
+            admin.login_time = now_ts()
+            admin.save(update_fields=["login_total", "login_time"])
+            request.session["admin_id"] = admin.id
+            request.session.modified = True
+            return HttpResponseRedirect("/admin/")
+    return render(request, "admin/login.html", {"error": error})
+
+
+def logout_view(request):
+    request.session.pop("admin_id", None)
+    request.session.modified = True
+    return HttpResponseRedirect("/admin/login/")
+
+
+# --------------------------------------------------------------------------
+# 仪表盘
+# --------------------------------------------------------------------------
+@admin_login_required
+def dashboard(request):
+    order_stats = {
+        "total": Order.objects.count(),
+        "today": Order.objects.filter(add_time__gte=_today_start()).count(),
+        "unpaid": Order.objects.filter(status=1).count(),
+        "undelivered": Order.objects.filter(status=2).count(),
+        "finished": Order.objects.filter(status=4).count(),
+    }
+    sales_total = Order.objects.filter(pay_status=1).aggregate(total=Sum("pay_price"))["total"] or 0
+    goods_stats = {
+        "total": Goods.objects.filter(is_delete_time=0).count(),
+        "on_shelf": Goods.objects.filter(is_delete_time=0, is_shelves=1).count(),
+        "off_shelf": Goods.objects.filter(is_delete_time=0, is_shelves=0).count(),
+    }
+    recent_orders = [
+        order_service.order_summary(o) for o in Order.objects.order_by("-id")[:8]
+    ]
+    top_goods = list(Goods.objects.filter(is_delete_time=0).order_by("-sales_count")[:5])
+    return render(request, "admin/dashboard.html", {
+        "order_stats": order_stats,
+        "goods_stats": goods_stats,
+        "sales_total": float(sales_total),
+        "recent_orders": recent_orders,
+        "top_goods": top_goods,
+        "user_total": User.objects.filter(is_delete_time=0).count(),
+        "pending_comment": Order.objects.filter(status=4, user_is_comments=0).count(),
+    })
+
+
+def _today_start() -> int:
+    import time
+
+    tm = time.localtime()
+    return int(time.mktime((tm.tm_year, tm.tm_mon, tm.tm_mday, 0, 0, 0, 0, 0, -1)))
+
+
+# --------------------------------------------------------------------------
+# 商品
+# --------------------------------------------------------------------------
+@admin_login_required
+def goods_list(request):
+    keyword = (request.GET.get("keyword") or "").strip()
+    category_id = request.GET.get("category_id") or ""
+    shelves = request.GET.get("is_shelves", "")
+
+    queryset = Goods.objects.filter(is_delete_time=0)
+    if keyword:
+        queryset = queryset.filter(title__icontains=keyword)
+    if category_id:
+        queryset = queryset.filter(
+            id__in=GoodsCategoryJoin.objects.filter(category_id=int(category_id)).values_list("goods_id", flat=True)
+        )
+    if shelves in ("0", "1"):
+        queryset = queryset.filter(is_shelves=int(shelves))
+    queryset = queryset.order_by("-id")
+
+    page_data = paginate(queryset, request.GET.get("page", 1), page_size_default())
+    return render(request, "admin/goods_list.html", {
+        "page_data": page_data,
+        "goods_list": page_data["data"],
+        "keyword": keyword,
+        "category_id": category_id,
+        "is_shelves": shelves,
+        "categories": goods_service.category_queryset(enabled_only=False).order_by("pid", "sort"),
+    })
+
+
+@admin_login_required
+def goods_form(request, goods_id=None):
+    goods = Goods.objects.filter(id=int(goods_id)).first() if goods_id else None
+    if goods_id and not goods:
+        return render(request, "admin/error.html", {"message": "商品不存在"})
+
+    if request.method == "POST":
+        data = request.POST
+        title = (data.get("title") or "").strip()
+        if not title:
+            return render(request, "admin/goods_form.html", _goods_form_context(goods, error="商品标题不能为空"))
+
+        payload = {
+            "title": title,
+            "brand_id": int(data.get("brand_id") or 0),
+            "simple_desc": (data.get("simple_desc") or "").strip(),
+            "images": (data.get("images") or "").strip(),
+            "price": (data.get("price") or "0").strip(),
+            "original_price": (data.get("original_price") or "0").strip(),
+            "inventory": int(data.get("inventory") or 0),
+            "inventory_unit": (data.get("inventory_unit") or "").strip(),
+            "buy_min_number": int(data.get("buy_min_number") or 1),
+            "buy_max_number": int(data.get("buy_max_number") or 0),
+            "is_shelves": 1 if str(data.get("is_shelves", "")) in ("1", "on") else 0,
+            "content_web": data.get("content_web") or "",
+            "seo_title": (data.get("seo_title") or "").strip(),
+            "seo_keywords": (data.get("seo_keywords") or "").strip(),
+            "seo_desc": (data.get("seo_desc") or "").strip(),
+            "sort_level": int(data.get("sort_level") or 0),
+            "upd_time": now_ts(),
+        }
+
+        if goods is None:
+            goods = Goods.objects.create(**payload, is_exist_many_spec=0, add_time=now_ts(),
+                                         min_price=data.get("price") or 0, max_price=data.get("price") or 0,
+                                         min_original_price=data.get("original_price") or 0,
+                                         max_original_price=data.get("original_price") or 0)
+            GoodsSpecBase.objects.create(
+                goods_id=goods.id,
+                price=data.get("price") or 0,
+                original_price=data.get("original_price") or 0,
+                inventory=payload["inventory"],
+                inventory_unit=payload["inventory_unit"],
+                add_time=now_ts(),
+            )
+        else:
+            for key, value in payload.items():
+                setattr(goods, key, value)
+            goods.min_price = payload["price"] or 0
+            goods.max_price = payload["price"] or 0
+            goods.min_original_price = payload["original_price"] or 0
+            goods.max_original_price = payload["original_price"] or 0
+            goods.save()
+            base = GoodsSpecBase.objects.filter(goods_id=goods.id).order_by("id").first()
+            if base:
+                base.price = payload["price"] or 0
+                base.original_price = payload["original_price"] or 0
+                base.inventory = payload["inventory"]
+                base.inventory_unit = payload["inventory_unit"]
+                base.save()
+            else:
+                GoodsSpecBase.objects.create(
+                    goods_id=goods.id, price=payload["price"] or 0,
+                    original_price=payload["original_price"] or 0,
+                    inventory=payload["inventory"], add_time=now_ts(),
+                )
+
+        # 分类关联
+        category_ids = [int(i) for i in data.getlist("category_ids") if str(i).strip().isdigit()]
+        GoodsCategoryJoin.objects.filter(goods_id=goods.id).delete()
+        for category_id in category_ids:
+            GoodsCategoryJoin.objects.create(goods_id=goods.id, category_id=category_id, add_time=now_ts())
+
+        # 多规格商品的价格/库存维护
+        for base in GoodsSpecBase.objects.filter(goods_id=goods.id):
+            price = data.get(f"spec_price_{base.id}")
+            inventory = data.get(f"spec_inventory_{base.id}")
+            if price not in (None, "") or inventory not in (None, ""):
+                if price not in (None, ""):
+                    base.price = price
+                if inventory not in (None, ""):
+                    base.inventory = int(inventory)
+                base.save()
+
+        return HttpResponseRedirect("/admin/goods/")
+
+    return render(request, "admin/goods_form.html", _goods_form_context(goods))
+
+
+def _goods_form_context(goods, error=""):
+    categories = goods_service.category_queryset(enabled_only=False).order_by("pid", "sort")
+    selected = []
+    spec_bases = []
+    photos = []
+    if goods:
+        selected = list(GoodsCategoryJoin.objects.filter(goods_id=goods.id).values_list("category_id", flat=True))
+        spec_bases = list(GoodsSpecBase.objects.filter(goods_id=goods.id).order_by("id"))
+        photos = list(GoodsPhoto.objects.filter(goods_id=goods.id).order_by("sort", "id"))
+    return {
+        "goods": goods,
+        "categories": categories,
+        "selected_categories": selected,
+        "brands": goods_service.brands(enabled_only=False),
+        "spec_bases": spec_bases,
+        "photos": photos,
+        "error": error,
+    }
+
+
+@admin_login_required
+@require_POST
+def goods_delete(request):
+    goods = Goods.objects.filter(id=int(request.POST.get("id", 0))).first()
+    if not goods:
+        return json_response({"code": -1, "msg": "商品不存在", "data": None})
+    goods.is_delete_time = now_ts()
+    goods.save(update_fields=["is_delete_time"])
+    return json_response(ok(msg="删除成功"))
+
+
+@admin_login_required
+@require_POST
+def goods_status(request):
+    goods = Goods.objects.filter(id=int(request.POST.get("id", 0))).first()
+    if not goods:
+        return json_response({"code": -1, "msg": "商品不存在", "data": None})
+    goods.is_shelves = 1 if goods.is_shelves == 0 else 0
+    goods.upd_time = now_ts()
+    goods.save(update_fields=["is_shelves", "upd_time"])
+    return json_response(ok({"is_shelves": goods.is_shelves}, "操作成功"))
+
+
+# --------------------------------------------------------------------------
+# 商品分类
+# --------------------------------------------------------------------------
+@admin_login_required
+def category_list(request):
+    categories = list(GoodsCategory.objects.order_by("pid", "sort", "id"))
+    parent_map = {c.id: c.name for c in categories}
+    rows = []
+    for c in categories:
+        rows.append({
+            "category": c,
+            "parent_name": parent_map.get(c.pid, "顶级分类"),
+            "goods_count": GoodsCategoryJoin.objects.filter(category_id=c.id).count(),
+        })
+    return render(request, "admin/category_list.html", {"rows": rows, "categories": categories})
+
+
+@admin_login_required
+def category_form(request, category_id=None):
+    category = GoodsCategory.objects.filter(id=int(category_id)).first() if category_id else None
+    if request.method == "POST":
+        name = (request.POST.get("name") or "").strip()
+        if not name:
+            return render(request, "admin/category_form.html", {
+                "category": category, "error": "分类名称不能为空",
+                "categories": GoodsCategory.objects.order_by("sort", "id"),
+            })
+        payload = {
+            "pid": int(request.POST.get("pid") or 0),
+            "name": name,
+            "vice_name": (request.POST.get("vice_name") or "").strip(),
+            "describe": (request.POST.get("describe") or "").strip(),
+            "icon": (request.POST.get("icon") or "").strip(),
+            "sort": int(request.POST.get("sort") or 0),
+            "is_enable": 1 if str(request.POST.get("is_enable", "1")) in ("1", "on") else 0,
+            "is_home_recommended": 1 if str(request.POST.get("is_home_recommended", "0")) in ("1", "on") else 0,
+            "upd_time": now_ts(),
+        }
+        if category is None:
+            GoodsCategory.objects.create(**payload, add_time=now_ts())
+        else:
+            for key, value in payload.items():
+                setattr(category, key, value)
+            category.save()
+        return HttpResponseRedirect("/admin/category/")
+    return render(request, "admin/category_form.html", {
+        "category": category,
+        "categories": GoodsCategory.objects.exclude(id=category.id if category else 0).order_by("sort", "id"),
+    })
+
+
+@admin_login_required
+@require_POST
+def category_delete(request):
+    category = GoodsCategory.objects.filter(id=int(request.POST.get("id", 0))).first()
+    if not category:
+        return json_response({"code": -1, "msg": "分类不存在", "data": None})
+    if GoodsCategory.objects.filter(pid=category.id).exists():
+        return json_response({"code": -1, "msg": "请先删除子分类", "data": None})
+    GoodsCategoryJoin.objects.filter(category_id=category.id).delete()
+    category.delete()
+    return json_response(ok(msg="删除成功"))
+
+
+# --------------------------------------------------------------------------
+# 品牌
+# --------------------------------------------------------------------------
+@admin_login_required
+def brand_list(request):
+    page_data = paginate(Brand.objects.order_by("sort", "id"), request.GET.get("page", 1), page_size_default())
+    return render(request, "admin/brand_list.html", {"page_data": page_data, "brands": page_data["data"]})
+
+
+@admin_login_required
+def brand_form(request, brand_id=None):
+    brand = Brand.objects.filter(id=int(brand_id)).first() if brand_id else None
+    if request.method == "POST":
+        name = (request.POST.get("name") or "").strip()
+        if not name:
+            return render(request, "admin/brand_form.html", {"brand": brand, "error": "品牌名称不能为空"})
+        payload = {
+            "name": name,
+            "logo": (request.POST.get("logo") or "").strip(),
+            "describe": (request.POST.get("describe") or "").strip(),
+            "website_url": (request.POST.get("website_url") or "").strip(),
+            "sort": int(request.POST.get("sort") or 0),
+            "is_enable": 1 if str(request.POST.get("is_enable", "1")) in ("1", "on") else 0,
+            "upd_time": now_ts(),
+        }
+        if brand is None:
+            Brand.objects.create(**payload, add_time=now_ts())
+        else:
+            for key, value in payload.items():
+                setattr(brand, key, value)
+            brand.save()
+        return HttpResponseRedirect("/admin/brand/")
+    return render(request, "admin/brand_form.html", {"brand": brand})
+
+
+@admin_login_required
+@require_POST
+def brand_delete(request):
+    brand = Brand.objects.filter(id=int(request.POST.get("id", 0))).first()
+    if not brand:
+        return json_response({"code": -1, "msg": "品牌不存在", "data": None})
+    Goods.objects.filter(brand_id=brand.id).update(brand_id=0)
+    brand.delete()
+    return json_response(ok(msg="删除成功"))
+
+
+# --------------------------------------------------------------------------
+# 订单
+# --------------------------------------------------------------------------
+@admin_login_required
+def order_list(request):
+    status = request.GET.get("status", "all")
+    keyword = (request.GET.get("keyword") or "").strip()
+    queryset = order_service.order_queryset(None, status=status, keyword=keyword)
+    page_data = paginate(queryset, request.GET.get("page", 1), page_size_default())
+    return render(request, "admin/order_list.html", {
+        "page_data": page_data,
+        "orders": [order_service.order_summary(o) for o in page_data["data"]],
+        "status": status,
+        "keyword": keyword,
+        "status_text_map": order_service.STATUS_TEXT,
+    })
+
+
+@admin_login_required
+def order_detail(request, order_id):
+    order = Order.objects.filter(id=int(order_id)).first()
+    if not order:
+        return render(request, "admin/error.html", {"message": "订单不存在"})
+    data = order_service.order_detail_data(order)
+    data["user"] = User.objects.filter(id=order.user_id).first()
+    data["expresses"] = Express.objects.filter(is_enable=1).order_by("sort", "id")
+    return render(request, "admin/order_detail.html", data)
+
+
+@admin_login_required
+@require_POST
+def order_operate(request):
+    action = request.POST.get("action", "")
+    order_id = request.POST.get("id", 0)
+    admin = request.admin
+    creator_name = admin.username if admin else "管理员"
+
+    if action == "confirm":
+        ret = order_service.order_confirm(order_id, creator_name)
+    elif action == "delivery":
+        ret = order_service.order_delivery(
+            order_id,
+            int(request.POST.get("express_id") or 0),
+            (request.POST.get("express_number") or "").strip(),
+            (request.POST.get("note") or "").strip(),
+            creator_name,
+        )
+    elif action == "close":
+        ret = order_service.order_close(order_id, creator_name)
+    elif action == "offline_pay":
+        ret = order_service.under_line_pay_confirm(order_id, creator_name)
+    elif action == "cancel":
+        ret = order_service.order_cancel(order_id, None, creator_name)
+    else:
+        ret = {"code": -1, "msg": "未知操作", "data": None}
+
+    if is_ajax(request):
+        return json_response(ret)
+    return HttpResponseRedirect(f"/admin/order/{order_id}/")
+
+
+# --------------------------------------------------------------------------
+# 用户
+# --------------------------------------------------------------------------
+@admin_login_required
+def user_list(request):
+    keyword = (request.GET.get("keyword") or "").strip()
+    queryset = User.objects.filter(is_delete_time=0)
+    if keyword:
+        queryset = queryset.filter(username__icontains=keyword) | queryset.filter(mobile__icontains=keyword)
+    queryset = queryset.order_by("-id")
+    page_data = paginate(queryset, request.GET.get("page", 1), page_size_default())
+
+    rows = []
+    for user in page_data["data"]:
+        rows.append({
+            "user": user,
+            "order_count": Order.objects.filter(user_id=user.id).count(),
+        })
+    return render(request, "admin/user_list.html", {"page_data": page_data, "rows": rows, "keyword": keyword})
+
+
+@admin_login_required
+@require_POST
+def user_status(request):
+    user = User.objects.filter(id=int(request.POST.get("id", 0))).first()
+    if not user:
+        return json_response({"code": -1, "msg": "用户不存在", "data": None})
+    user.status = 0 if user.status == 1 else 1
+    user.upd_time = now_ts()
+    user.save(update_fields=["status", "upd_time"])
+    return json_response(ok({"status": user.status}, "操作成功"))
+
+
+# --------------------------------------------------------------------------
+# 支付方式 / 文章 / 设置
+# --------------------------------------------------------------------------
+@admin_login_required
+def payment_list(request):
+    payments = list(Payment.objects.order_by("sort", "id"))
+    return render(request, "admin/payment_list.html", {"payments": payments})
+
+
+@admin_login_required
+@require_POST
+def payment_status(request):
+    payment = Payment.objects.filter(id=int(request.POST.get("id", 0))).first()
+    if not payment:
+        return json_response({"code": -1, "msg": "支付方式不存在", "data": None})
+    payment.is_enable = 0 if payment.is_enable == 1 else 1
+    payment.upd_time = now_ts()
+    payment.save(update_fields=["is_enable", "upd_time"])
+    return json_response(ok({"is_enable": payment.is_enable}, "操作成功"))
+
+
+@admin_login_required
+def article_list(request):
+    page_data = paginate(Article.objects.order_by("-id"), request.GET.get("page", 1), page_size_default())
+    return render(request, "admin/article_list.html", {"page_data": page_data, "articles": page_data["data"]})
+
+
+SETTING_KEYS = [
+    ("home_seo_site_title", "站点标题"),
+    ("home_seo_site_keywords", "站点关键字"),
+    ("home_seo_site_description", "站点描述"),
+    ("home_site_name", "站点名称"),
+    ("home_site_logo", "站点 LOGO 地址"),
+    ("common_shop_notice", "商城公告"),
+    ("home_site_web_state", "站点开关（1开启 0关闭）"),
+    ("home_site_close_reason", "关闭原因"),
+    ("home_footer_info", "底部版权信息"),
+    ("common_shop_tel", "客服电话"),
+]
+
+
+@admin_login_required
+def setting(request):
+    message = ""
+    success = False
+    if request.method == "POST":
+        for key, _label in SETTING_KEYS:
+            if key in request.POST:
+                config_service.set_value(key, request.POST.get(key, ""))
+        message = "保存成功"
+        success = True
+    rows = []
+    for key, label in SETTING_KEYS:
+        rows.append({
+            "key": key,
+            "label": label,
+            "value": config_service.get(key, ""),
+        })
+    return render(request, "admin/setting.html", {"rows": rows, "message": message, "success": success})

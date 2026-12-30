@@ -1,0 +1,180 @@
+#!/usr/bin/env python
+"""端到端冒烟测试：浏览 -> 加入购物车 -> 结算 -> 下单 -> 支付回调 -> 后台发货 -> 确认收货。
+
+运行方式（在项目根目录）：
+    python tools/smoke_test.py
+依赖已初始化的数据库（migrate + import_shopxo + seed_demo）。
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+import django
+from django.test import Client
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, BASE_DIR)
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "shopxo.settings")
+django.setup()
+
+from django.test.utils import setup_test_environment  # noqa: E402
+
+from apps.goods.models import Goods, GoodsSpecBase  # noqa: E402
+from apps.order.models import Order, OrderStatusHistory, PayLog, Payment  # noqa: E402
+from apps.user.models import User, UserAddress  # noqa: E402
+
+setup_test_environment()
+
+FAILS = []
+
+
+def check(name: str, condition: bool, detail: str = "") -> None:
+    print(("  [PASS] " if condition else "  [FAIL] ") + name + (f"  {detail}" if detail else ""))
+    if not condition:
+        FAILS.append(name)
+
+
+def csrf(client: Client) -> str:
+    return client.cookies["shopxo_csrftoken"].value
+
+
+def main() -> int:
+    user = User.objects.filter(username="demo").first()
+    if not user:
+        print("缺少演示用户，请先执行 python manage.py seed_demo")
+        return 1
+    address = UserAddress.objects.filter(user_id=user.id).first()
+    goods = Goods.objects.filter(is_shelves=1, is_delete_time=0, is_exist_many_spec=0).order_by("id").first()
+    if not goods:
+        print("缺少可售商品，请先执行 python manage.py import_shopxo")
+        return 1
+    payment = Payment.objects.filter(payment="MockPay").first()
+    if not payment:
+        print("缺少支付方式，请先执行 python manage.py seed_demo")
+        return 1
+
+    base = GoodsSpecBase.objects.filter(goods_id=goods.id).first()
+
+    print("\n== 1. 前台浏览 ==")
+    client = Client()
+    check("首页可访问", client.get("/").status_code == 200)
+    check("分类页可访问", client.get("/category/").status_code == 200)
+    check("搜索页可访问", client.get(f"/search/?keyword={goods.title[:4]}").status_code == 200)
+    check("商品详情可访问", client.get(f"/goods/{goods.id}/").status_code == 200)
+
+    print("\n== 2. 用户登录 ==")
+    client.get("/user/login/")
+    resp = client.post("/user/login/", {
+        "accounts": "demo", "pwd": "123456", "referer": "/user/", "csrfmiddlewaretoken": csrf(client),
+    })
+    check("登录跳转成功", resp.status_code == 302)
+    check("用户中心可访问", client.get("/user/").status_code == 200)
+
+    print("\n== 3. 加入购物车 ==")
+    from apps.cart.models import Cart
+
+    Cart.objects.filter(user_id=user.id).delete()
+    ret = client.post("/cart/add/", {"goods_id": goods.id, "stock": 2, "spec": "[]"},
+                      HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()
+    check("加入购物车成功", ret["code"] == 0, ret["msg"])
+    check("购物车页面可访问", client.get("/cart/").status_code == 200)
+
+    cart = Cart.objects.filter(user_id=user.id, goods_id=goods.id).first()
+    check("购物车数据落库", cart is not None and cart.stock == 2, f"stock={getattr(cart, 'stock', None)}")
+
+    print("\n== 4. 结算确认页 ==")
+    resp = client.get(f"/buy/confirm/?buy_type=cart&ids={cart.id}")
+    check("确认页渲染成功", resp.status_code == 200)
+
+    print("\n== 5. 提交订单 ==")
+    resp = client.post("/order/create/", {
+        "address_id": address.id if address else 0,
+        "payment_id": payment.id,
+        "user_note": "冒烟测试订单",
+        "csrfmiddlewaretoken": csrf(client),
+    })
+    check("下单后跳转支付页", resp.status_code == 302 and "/order/pay/" in resp.url, getattr(resp, "url", ""))
+    order = Order.objects.filter(user_id=user.id).order_by("-id").first()
+    check("订单已创建", order is not None)
+    check("订单初始状态为待付款", order.status == 1, f"status={order.status}")
+    check("购物车已清空", Cart.objects.filter(user_id=user.id).count() == 0)
+    check("订单明细已生成", order is not None and order.buy_number_count == 2)
+    check("下单写入状态日志", OrderStatusHistory.objects.filter(order_id=order.id).exists())
+
+    print("\n== 6. 支付流程 ==")
+    if base:
+        base.refresh_from_db()
+    inventory_before = base.inventory if base else 0
+    pay_page = client.get(f"/order/pay/{order.id}/")
+    check("支付页可访问", pay_page.status_code == 200)
+    resp = client.post(f"/order/pay/{order.id}/", {"payment_id": payment.id, "csrfmiddlewaretoken": csrf(client)})
+    check("发起支付跳转收银台", resp.status_code == 302 and "/pay/gateway/" in resp.url, getattr(resp, "url", ""))
+    pay_log = PayLog.objects.filter(user_id=user.id).order_by("-id").first()
+    check("支付日志已创建", pay_log is not None and pay_log.status == 0)
+    check("收银台页面可访问", client.get(f"/pay/gateway/{pay_log.log_no}/").status_code == 200)
+
+    resp = client.post(f"/pay/notify/{payment.payment}/", {
+        "log_no": pay_log.log_no,
+        "trade_no": f"MOCK{pay_log.log_no}",
+        "csrfmiddlewaretoken": csrf(client),
+    })
+    check("支付回调成功", resp.status_code == 302, getattr(resp, "url", ""))
+    order.refresh_from_db()
+    pay_log.refresh_from_db()
+    check("订单状态变为待发货", order.status == 2, f"status={order.status}")
+    check("订单支付状态为已支付", order.pay_status == 1)
+    check("支付日志状态为已支付", pay_log.status == 1)
+    if base:
+        base.refresh_from_db()
+        check("支付后库存已扣减", base.inventory == inventory_before - 2,
+              f"{inventory_before} -> {base.inventory}")
+
+    print("\n== 7. 后台管理 ==")
+    admin = Client()
+    admin.get("/admin/login/")
+    resp = admin.post("/admin/login/", {"accounts": "admin", "pwd": "shopxo", "csrfmiddlewaretoken": csrf(admin)})
+    check("管理员登录成功", resp.status_code == 302)
+    check("仪表盘可访问", admin.get("/admin/").status_code == 200)
+    check("商品管理可访问", admin.get("/admin/goods/").status_code == 200)
+    check("分类管理可访问", admin.get("/admin/category/").status_code == 200)
+    check("品牌管理可访问", admin.get("/admin/brand/").status_code == 200)
+    check("订单管理可访问", admin.get("/admin/order/").status_code == 200)
+    check("用户管理可访问", admin.get("/admin/user/").status_code == 200)
+    check("支付方式可访问", admin.get("/admin/payment/").status_code == 200)
+    check("站点设置可访问", admin.get("/admin/setting/").status_code == 200)
+
+    resp = admin.post("/admin/order/operate/", {
+        "action": "delivery", "id": order.id, "express_id": 1, "express_number": "SF1234567890",
+        "csrfmiddlewaretoken": csrf(admin),
+    })
+    order.refresh_from_db()
+    check("后台发货成功", resp.status_code == 302 and order.status == 3, f"status={order.status}")
+
+    print("\n== 8. 确认收货 ==")
+    resp = client.post("/user/order/collect/", {"id": order.id, "csrfmiddlewaretoken": csrf(client)})
+    order.refresh_from_db()
+    check("确认收货成功", resp.status_code == 302 and order.status == 4, f"status={order.status}")
+    check("订单详情可访问", client.get(f"/user/order/{order.id}/").status_code == 200)
+
+    print("\n== 9. 接口（JSON） ==")
+    api = Client()
+    check("接口-商品列表", api.get("/api/goods/list/").json()["code"] == 0)
+    check("接口-商品详情", api.get(f"/api/goods/detail/?id={goods.id}").json()["code"] == 0)
+    check("接口-未登录拦截", api.get("/api/cart/index/").json()["code"] == -100)
+    api.get("/api/user/login/")
+    ret = api.post("/api/user/login/", {"accounts": "demo", "pwd": "123456"}).json()
+    check("接口-登录", ret["code"] == 0, ret["msg"])
+    check("接口-购物车(登录后)", api.get("/api/cart/index/").json()["code"] == 0)
+    check("接口-订单列表", api.get("/api/order/list/").json()["code"] == 0)
+
+    print("\n" + "=" * 60)
+    if FAILS:
+        print(f"失败 {len(FAILS)} 项：" + "、".join(FAILS))
+        return 1
+    print("全部检查通过 ✅")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
