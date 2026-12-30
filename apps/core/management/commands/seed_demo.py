@@ -158,10 +158,11 @@ class Command(BaseCommand):
             )
             self.stdout.write("自定义页面已创建")
 
-        # 演示环境默认值：未支付订单 30 分钟自动关单；短信调试模式默认关闭（生产必须显式开启）
+        # 演示环境默认值：未支付订单 30 分钟自动关单；短信/邮件调试模式默认关闭（生产必须显式开启）
         defaults = {
             "common_order_auto_close_time": "30",
             "common_sms_console_allow": "0",
+            "common_email_console_allow": "0",
         }
         created = []
         for only_tag, value in defaults.items():

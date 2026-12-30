@@ -134,7 +134,7 @@ BUILTIN_PLUGINS = [
         "plugins": "email_notice",
         "name": "邮件通知",
         "category": CATEGORY_TOOL,
-        "desc": "邮件验证码/通知插件，支持 SMTP 发信与调试模式（验证码输出到控制台）。",
+        "desc": "邮件验证码/通知插件，支持 SMTP 发信与调试模式（调试模式生产默认禁用，日志脱敏）。",
         "author": "ShopXO Django",
         "version": "1.0.0",
         "apply_terminal": "pc,h5",

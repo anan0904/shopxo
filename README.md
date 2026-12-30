@@ -248,8 +248,8 @@ python manage.py order_auto_close --dry-run   # 只查看将被关闭的订单
 - 发送接口：`POST /user/code/send/` 与 `POST /api/user/code/send/`，参数 `account`、`channel`（sms/email）、`scene`（register/login/reset/bind）。
 - 规则：6 位数字、同一帐号同一场景 60 秒内只能发送一次、5 分钟有效、最多校验 5 次，校验成功立即失效。
 - 渠道：默认「调试模式」把验证码打印到服务端控制台（日志中验证码脱敏，不落明文）。
-  调试模式在生产（`SHOPXO_DEBUG=0`）下**默认拒绝发送**，必须显式开启 `SHOPXO_SMS_DEBUG=1`
-  或后台配置 `common_sms_console_allow=1` 才可用；
+  调试模式在生产（`SHOPXO_DEBUG=0`）下**短信与邮件均默认拒绝发送**，必须显式开启
+  `SHOPXO_SMS_DEBUG=1` / `SHOPXO_EMAIL_DEBUG=1`，或后台配置 `common_sms_console_allow=1` / `common_email_console_allow=1` 才可用；
   启用「短信通知」插件并选择 `aliyun` 可走阿里云短信（HMAC-SHA1 签名），启用「邮件通知」插件并填写 SMTP 后走真实发信。
 - 登录：`/user/login/?type=code` 验证码登录，接口 `POST /api/user/login/code/`；注册页可填验证码，
   强制校验由 `common_register_need_verify` 控制。

@@ -1084,6 +1084,29 @@ def main() -> int:
     check("邮件验证码发送成功", ret["code"] == 0, ret["msg"])
     check("邮件日志已写入", EmailLog.objects.filter(email="demo@shopxo.local", status=1).exists())
 
+    mail_ret = notify_service.send_email("mask@shopxo.local", "246810", "login")
+    mail_row = EmailLog.objects.filter(email="mask@shopxo.local").order_by("-id").first()
+    check("邮件调试模式发送成功", mail_ret["code"] == 0, mail_ret["msg"])
+    check("邮件日志验证码脱敏",
+          mail_row is not None
+          and "246810" not in mail_row.template_var
+          and "246810" not in mail_row.template_value,
+          (mail_row.template_var if mail_row else "")[:60])
+
+    blocked_email = "blocked@shopxo.local"
+    with override_settings(DEBUG=False), \
+            mock_lib.patch.object(notify_service.config_service, "get", return_value="0"), \
+            mock_lib.patch.dict(os.environ, {"SHOPXO_EMAIL_DEBUG": ""}):
+        blocked_mail = notify_service.send_email(blocked_email, "135790", "login")
+    check("生产环境拒绝邮件调试模式",
+          blocked_mail["code"] != 0 and "调试模式" in blocked_mail["msg"], blocked_mail["msg"])
+    blocked_mail_row = EmailLog.objects.filter(email=blocked_email).order_by("-id").first()
+    check("被拒绝的调试邮件不落明文验证码",
+          blocked_mail_row is not None and blocked_mail_row.status == 2
+          and "135790" not in blocked_mail_row.template_value
+          and "135790" not in blocked_mail_row.template_var,
+          f"status={getattr(blocked_mail_row, 'status', None)}")
+
     ret = api_client.post("/api/user/code/send/", {
         "account": "13900000009", "channel": "sms", "scene": "register",
     }).json()

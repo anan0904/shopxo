@@ -127,7 +127,7 @@ def mask_code(code: str) -> str:
 
 
 def console_mode_allowed() -> bool:
-    """调试（console）模式是否允许：验证码会被打印到服务端控制台。
+    """短信调试（console）模式是否允许：验证码会被打印到服务端控制台。
 
     DEBUG 下默认允许；生产（DEBUG=0）必须显式开启：
         - 环境变量 SHOPXO_SMS_DEBUG=1，或
@@ -139,6 +139,17 @@ def console_mode_allowed() -> bool:
     if str(os.environ.get("SHOPXO_SMS_DEBUG", "")).strip() in ("1", "true", "on", "yes"):
         return True
     return str(config_service.get("common_sms_console_allow", "0")).strip() in ("1", "true", "on", "yes")
+
+
+def email_console_allowed() -> bool:
+    """邮件调试（console）模式是否允许：规则与短信一致，生产默认拒绝。"""
+    if getattr(settings, "DEBUG", False):
+        return True
+    if str(os.environ.get("SHOPXO_EMAIL_DEBUG", "")).strip().lower() in ("1", "true", "on", "yes"):
+        return True
+    return str(config_service.get("common_email_console_allow", "0")).strip().lower() in (
+        "1", "true", "on", "yes",
+    )
 
 
 # --------------------------------------------------------------------------
@@ -247,6 +258,7 @@ def email_config() -> dict:
 
 
 def send_email(to_email: str, code: str, scene: str = "register") -> dict:
+    """发送邮件验证码；日志中验证码脱敏，生产环境禁止调试模式。"""
     config = email_config()
     title = f"【{config.get('smtp_send_name') or 'ShopXO'}】{SCENE_TEXT[CHANNEL_EMAIL].get(scene, '验证码')}"
     content = (
@@ -254,19 +266,23 @@ def send_email(to_email: str, code: str, scene: str = "register") -> dict:
         f"<strong style=\"font-size:20px;color:#e93b3d\">{code}</strong></p>"
         f"<p>{CODE_EXPIRE // 60} 分钟内有效，请勿泄露给他人。</p>"
     )
+    masked_content = content.replace(code, mask_code(code)) if code else content
     start = time.time()
     row = EmailLog.objects.create(
         smtp_host=config.get("smtp_host", ""), smtp_port=config.get("smtp_port", ""),
         smtp_name=config.get("smtp_user", ""), smtp_account=config.get("smtp_from", ""),
         smtp_send_name=config.get("smtp_send_name", ""), status=0, email=to_email,
-        title=title, template_value=content,
-        template_var=json.dumps({"code": code}, ensure_ascii=False),
+        title=title, template_value=masked_content,
+        template_var=json.dumps({"code": mask_code(code), "masked": True}, ensure_ascii=False),
         add_time=now_ts(), upd_time=now_ts(),
     )
 
     host = str(config.get("smtp_host", "")).strip()
     if host:
         ok_send, reason = _smtp_send(config, to_email, title, content)
+    elif not email_console_allowed():
+        logger.warning("邮件调试模式已被拒绝：生产环境未显式开启调试开关，收件人 %s", _mask(to_email))
+        ok_send, reason = False, "生产环境禁止邮件调试模式，请配置 SMTP 或显式开启调试开关"
     else:
         logger.info("【邮件验证码-调试模式】收件人 %s，验证码 %s", _mask(to_email), code)
         print(f"[EMAIL] {to_email} -> {title} / {code}", flush=True)
