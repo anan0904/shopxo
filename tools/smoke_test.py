@@ -88,6 +88,9 @@ def main() -> int:
     check("分类页可访问", client.get("/category/").status_code == 200)
     check("搜索页可访问", client.get(f"/search/?keyword={goods.title[:4]}").status_code == 200)
     check("商品详情可访问", client.get(f"/goods/{goods.id}/").status_code == 200)
+    from apps.core.models import Region
+
+    check("地区数据完整（导入未丢行）", Region.objects.count() >= 3000, f"{Region.objects.count()} 行")
 
     print("\n== 1.1 多语言 ==")
     from services import i18n as i18n_service

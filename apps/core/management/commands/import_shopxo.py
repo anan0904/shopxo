@@ -158,7 +158,7 @@ class Command(BaseCommand):
         statements = split_statements(sql)
 
         model_map = {m._meta.db_table: m for m in apps.get_models()}
-        stats = {}
+        parsed = []
         for statement in statements:
             statement = statement.strip()
             match = re.match(r"INSERT INTO `([a-z0-9_]+)`\s*\(([^)]*)\)\s*VALUES\s*(.+)$", statement, re.S | re.I)
@@ -171,13 +171,24 @@ class Command(BaseCommand):
             model = model_map.get(table)
             if model is None:
                 continue
+            parsed.append((table, columns_raw, values_raw, model))
 
+        # 先按表清空，再统一导入：同一张表可能有多条 INSERT（如地区表），
+        # 若在循环内逐条 delete 会把前面已导入的数据再次清掉。
+        if options["flush"]:
+            flushed = set()
+            for table, _columns_raw, _values_raw, model in parsed:
+                if table in flushed:
+                    continue
+                model.objects.all().delete()
+                flushed.add(table)
+            self.stdout.write(f"已清空 {len(flushed)} 张表")
+
+        stats = {}
+        for table, columns_raw, values_raw, model in parsed:
             columns = re.findall(r"`([a-z0-9_]+)`", columns_raw)
             rows = parse_values(values_raw)
-            fields = {f.name: f for f in model._meta.fields}
             field_map = {f.column: f for f in model._meta.fields}
-            if options["flush"]:
-                model.objects.all().delete()
 
             objects = []
             for row in rows:
