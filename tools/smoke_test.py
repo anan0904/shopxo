@@ -333,6 +333,60 @@ def main() -> int:
     view = CustomView.objects.filter(name="关于我们").first()
     check("自定义页面可访问（前台）", view is not None and client.get(f"/page/{view.id}/").status_code == 200)
 
+    print("\n== 7.4 商品编辑与下架展示 ==")
+    from django.db.models import Count
+
+    multi_ids = [
+        row["goods_id"] for row in
+        GoodsSpecBase.objects.values("goods_id").annotate(n=Count("id")).filter(n__gt=2)[:1]
+    ]
+    multi = Goods.objects.filter(id__in=multi_ids).first()
+    check("存在多规格商品", multi is not None, f"id={getattr(multi, 'id', None)}")
+    if multi:
+        bases = list(GoodsSpecBase.objects.filter(goods_id=multi.id).order_by("id")[:2])
+        snapshot = (multi.price, multi.min_price, multi.max_price, multi.inventory,
+                    multi.min_original_price, multi.max_original_price)
+        base_snapshot = [(b.id, b.price) for b in bases]
+        resp = admin.post(f"/admin/goods/form/{multi.id}/", {
+            "title": multi.title, "brand_id": multi.brand_id,
+            "price": "100.00-200.00", "original_price": "120.00-220.00",
+            "inventory": multi.inventory, "inventory_unit": "件",
+            "buy_min_number": 1, "buy_max_number": 0, "is_shelves": "1",
+            "content_web": multi.content_web or "", "seo_title": multi.seo_title or "",
+            "seo_keywords": multi.seo_keywords or "", "seo_desc": multi.seo_desc or "",
+            "sort_level": multi.sort_level or 0,
+            f"spec_price_{bases[0].id}": "100.00",
+            f"spec_price_{bases[1].id}": "200.00",
+            "csrfmiddlewaretoken": csrf(admin),
+        })
+        multi.refresh_from_db()
+        check("多规格商品区间价格可保存", resp.status_code == 302, f"status={resp.status_code}")
+        expected_max = max(float(b.price) for b in GoodsSpecBase.objects.filter(goods_id=multi.id))
+        check("价格区间按规格重算",
+              float(multi.min_price) == 100.0 and float(multi.max_price) == expected_max,
+              f"{multi.min_price} ~ {multi.max_price}")
+        check("展示价格为区间文案",
+              multi.price == f"100.00-{expected_max:.2f}", multi.price)
+        check("价格筛选条件未被破坏",
+              Goods.objects.filter(id=multi.id, min_price__gte=100, max_price__gte=200).exists())
+
+        for base_id, price in base_snapshot:
+            GoodsSpecBase.objects.filter(id=base_id).update(price=price)
+        multi.price, multi.min_price, multi.max_price, multi.inventory, \
+            multi.min_original_price, multi.max_original_price = snapshot
+        multi.save()
+
+    off = Goods.objects.filter(is_delete_time=0).first()
+    original_shelves = off.is_shelves
+    off.is_shelves = 0
+    off.save(update_fields=["is_shelves"])
+    html = client.get(f"/goods/{off.id}/").content.decode()
+    check("下架商品隐藏购买入口", "立即购买" not in html and "加入购物车" not in html)
+    check("下架商品展示下架提示", "该商品已下架" in html)
+    off.is_shelves = original_shelves
+    off.save(update_fields=["is_shelves"])
+    check("上架商品恢复购买入口", "立即购买" in client.get(f"/goods/{off.id}/").content.decode())
+
     resp = admin.post("/admin/order/operate/", {
         "action": "delivery", "id": order.id, "express_id": 1, "express_number": "SF1234567890",
         "csrfmiddlewaretoken": csrf(admin),

@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import json
+import re
+from decimal import Decimal, InvalidOperation
 
 from django.db.models import Sum
 from django.http import HttpResponseRedirect
@@ -150,6 +152,55 @@ def goods_list(request):
     })
 
 
+def _decimal(value, default=None):
+    try:
+        return Decimal(str(value).strip())
+    except (InvalidOperation, TypeError, ValueError):
+        return default
+
+
+def parse_price_range(text: str, fallback: tuple[str, str] = ("0.00", "0.00")) -> tuple[str, str]:
+    """解析价格输入，兼容单值与区间写法（如 4500.00-5500.00 / 4500~5500）。
+
+    返回 (最低价, 最高价) 的两位小数字符串；无法解析时回落到 fallback。
+    """
+    raw = (text or "").strip().replace("～", "-").replace("~", "-").replace("—", "-").replace("－", "-")
+    values = []
+    for chunk in re.split(r"\s*-\s*", raw):
+        number = _decimal(chunk)
+        if number is not None and number >= 0:
+            values.append(number)
+    if not values:
+        return fallback
+    low, high = min(values), max(values)
+    return f"{low:.2f}", f"{high:.2f}"
+
+
+def sync_goods_price_summary(goods: Goods) -> None:
+    """按规格基础值回写商品价格区间与总库存，保证价格筛选与库存展示一致。"""
+    bases = list(GoodsSpecBase.objects.filter(goods_id=goods.id))
+    if not bases:
+        return
+    prices = [p for p in (_decimal(b.price) for b in bases) if p is not None]
+    originals = [o for o in (_decimal(b.original_price) for b in bases) if o is not None]
+    if prices:
+        goods.min_price = min(prices)
+        goods.max_price = max(prices)
+        if len(bases) > 1:
+            # 多规格商品展示区间价（与原系统一致）
+            goods.price = f"{min(prices):.2f}-{max(prices):.2f}" if min(prices) != max(prices) \
+                else f"{max(prices):.2f}"
+    if originals:
+        goods.min_original_price = min(originals)
+        goods.max_original_price = max(originals)
+    goods.inventory = sum(int(b.inventory or 0) for b in bases)
+    goods.upd_time = now_ts()
+    goods.save(update_fields=[
+        "min_price", "max_price", "price", "min_original_price", "max_original_price",
+        "inventory", "upd_time",
+    ])
+
+
 @admin_login_required
 def goods_form(request, goods_id=None):
     goods = Goods.objects.filter(id=int(goods_id)).first() if goods_id else None
@@ -181,16 +232,19 @@ def goods_form(request, goods_id=None):
             "sort_level": int(data.get("sort_level") or 0),
             "upd_time": now_ts(),
         }
+        # 价格允许「4500.00-5500.00」区间写法，Decimal 字段只接受单个数值
+        price_min, price_max = parse_price_range(payload["price"])
+        original_min, original_max = parse_price_range(payload["original_price"])
 
         if goods is None:
             goods = Goods.objects.create(**payload, is_exist_many_spec=0, add_time=now_ts(),
-                                         min_price=data.get("price") or 0, max_price=data.get("price") or 0,
-                                         min_original_price=data.get("original_price") or 0,
-                                         max_original_price=data.get("original_price") or 0)
+                                         min_price=price_min, max_price=price_max,
+                                         min_original_price=original_min,
+                                         max_original_price=original_max)
             GoodsSpecBase.objects.create(
                 goods_id=goods.id,
-                price=data.get("price") or 0,
-                original_price=data.get("original_price") or 0,
+                price=price_min,
+                original_price=original_min,
                 inventory=payload["inventory"],
                 inventory_unit=payload["inventory_unit"],
                 add_time=now_ts(),
@@ -198,24 +252,27 @@ def goods_form(request, goods_id=None):
         else:
             for key, value in payload.items():
                 setattr(goods, key, value)
-            goods.min_price = payload["price"] or 0
-            goods.max_price = payload["price"] or 0
-            goods.min_original_price = payload["original_price"] or 0
-            goods.max_original_price = payload["original_price"] or 0
+            goods.min_price = price_min
+            goods.max_price = price_max
+            goods.min_original_price = original_min
+            goods.max_original_price = original_max
             goods.save()
-            base = GoodsSpecBase.objects.filter(goods_id=goods.id).order_by("id").first()
-            if base:
-                base.price = payload["price"] or 0
-                base.original_price = payload["original_price"] or 0
-                base.inventory = payload["inventory"]
-                base.inventory_unit = payload["inventory_unit"]
-                base.save()
-            else:
-                GoodsSpecBase.objects.create(
-                    goods_id=goods.id, price=payload["price"] or 0,
-                    original_price=payload["original_price"] or 0,
-                    inventory=payload["inventory"], add_time=now_ts(),
-                )
+            bases = list(GoodsSpecBase.objects.filter(goods_id=goods.id).order_by("id"))
+            if len(bases) <= 1:
+                # 单规格：主表单价格/库存即规格值
+                if bases:
+                    base = bases[0]
+                    base.price = price_min
+                    base.original_price = original_min
+                    base.inventory = payload["inventory"]
+                    base.inventory_unit = payload["inventory_unit"]
+                    base.save()
+                else:
+                    GoodsSpecBase.objects.create(
+                        goods_id=goods.id, price=price_min,
+                        original_price=original_min,
+                        inventory=payload["inventory"], add_time=now_ts(),
+                    )
 
         # 分类关联
         category_ids = [int(i) for i in data.getlist("category_ids") if str(i).strip().isdigit()]
@@ -229,11 +286,16 @@ def goods_form(request, goods_id=None):
             inventory = data.get(f"spec_inventory_{base.id}")
             if price not in (None, "") or inventory not in (None, ""):
                 if price not in (None, ""):
-                    base.price = price
+                    base.price = _decimal(price, base.price)
                 if inventory not in (None, ""):
-                    base.inventory = int(inventory)
+                    try:
+                        base.inventory = int(inventory)
+                    except (TypeError, ValueError):
+                        pass
                 base.save()
 
+        # 多规格商品：按规格基础值回写价格区间/总库存，避免区间被抹平破坏价格筛选
+        sync_goods_price_summary(goods)
         return HttpResponseRedirect("/admin/goods/")
 
     return render(request, "admin/goods_form.html", _goods_form_context(goods))

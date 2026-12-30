@@ -105,6 +105,8 @@ def detail(request, goods_id):
 
     data.update({
         "is_favor": is_favor,
+        # 下架商品按原系统逻辑不展示购买入口
+        "can_buy": goods.is_shelves == 1,
         "spec_bases_json": json.dumps(data["spec_bases"], ensure_ascii=False),
         "spec_values_json": json.dumps(
             {str(k): v for k, v in data["spec_values"].items()}, ensure_ascii=False

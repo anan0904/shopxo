@@ -47,15 +47,22 @@
         <div class="form-grid-3">
             <div class="form-row">
                 <label>销售价</label>
-                <input type="number" step="0.01" name="price" value="{{ goods.price|default:'0.00' }}">
+                <input type="text" name="price" value="{{ goods.price|default:'0.00' }}"
+                       placeholder="单价格式 100.00，多规格可填区间 4500.00-5500.00">
+                <div class="muted" style="font-size:12px;margin-top:4px">
+                    {% if goods %}价格区间：{{ goods.min_price }} ~ {{ goods.max_price }}{% endif %}
+                    多规格商品保存后会按规格价格自动重算区间
+                </div>
             </div>
             <div class="form-row">
                 <label>原价</label>
-                <input type="number" step="0.01" name="original_price" value="{{ goods.original_price|default:'0.00' }}">
+                <input type="text" name="original_price" value="{{ goods.original_price|default:'0.00' }}"
+                       placeholder="单个价格或区间">
             </div>
             <div class="form-row">
                 <label>库存</label>
                 <input type="number" name="inventory" value="{{ goods.inventory|default:0 }}">
+                <div class="muted" style="font-size:12px;margin-top:4px">多规格商品库存为各规格之和</div>
             </div>
         </div>
         <div class="form-grid-3">
