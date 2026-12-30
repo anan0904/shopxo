@@ -390,6 +390,22 @@ def main() -> int:
     off.save(update_fields=["is_shelves"])
     check("上架商品恢复购买入口", "立即购买" in client.get(f"/goods/{off.id}/").content.decode())
 
+    print("\n== 7.5 非法参数容错 ==")
+    bad_urls = [
+        "/category/?category_id=abc",
+        "/category/?category_id=abc&page=abc",
+        "/brand/?brand_id=abc",
+        "/brand/?brand_id=abc&page=abc",
+        "/api/goods/list/?page=abc&page_size=xyz&category_id=abc&min_price=abc",
+        "/api/goods/list/?min_price=abc&max_price=abc&brand_id=abc",
+        "/api/order/list/?page=abc",
+    ]
+    for url in bad_urls:
+        resp = client.get(url)
+        check(f"非法参数不 500：{url}", resp.status_code < 500, f"status={resp.status_code}")
+    ret = client.get("/api/goods/list/?page=abc&page_size=xyz&category_id=abc&min_price=abc").json()
+    check("接口非法参数返回正常数据", ret["code"] == 0 and ret["data"]["page"] == 1, str(ret["data"]["page"]))
+
     resp = admin.post("/admin/order/operate/", {
         "action": "delivery", "id": order.id, "express_id": 1, "express_number": "SF1234567890",
         "csrfmiddlewaretoken": csrf(admin),

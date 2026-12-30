@@ -21,7 +21,7 @@ from apps.goods.models import (
     GoodsSpecType,
     GoodsSpecValue,
 )
-from services.common import attachment_url, price_float, spec_load
+from services.common import attachment_url, price_float, safe_decimal, safe_int, spec_load
 
 SORT_MAP = {
     "default": ("-sort_level", "-id"),
@@ -100,11 +100,13 @@ def goods_queryset(
     qs = Goods.objects.filter(is_delete_time=0)
     if only_shelves:
         qs = qs.filter(is_shelves=1)
+    category_id = safe_int(category_id, 0)
     if category_id:
         goods_ids = category_goods_ids(category_id)
         qs = qs.filter(id__in=goods_ids)
+    brand_id = safe_int(brand_id, 0)
     if brand_id:
-        qs = qs.filter(brand_id=int(brand_id))
+        qs = qs.filter(brand_id=brand_id)
     if keyword:
         qs = qs.filter(
             Q(title__icontains=keyword)
@@ -112,10 +114,12 @@ def goods_queryset(
             | Q(seo_keywords__icontains=keyword)
             | Q(model__icontains=keyword)
         )
-    if min_price not in (None, ""):
-        qs = qs.filter(min_price__gte=Decimal(str(min_price)))
-    if max_price not in (None, ""):
-        qs = qs.filter(min_price__lte=Decimal(str(max_price)))
+    min_value = safe_decimal(min_price)
+    if min_value is not None:
+        qs = qs.filter(min_price__gte=min_value)
+    max_value = safe_decimal(max_price)
+    if max_value is not None:
+        qs = qs.filter(min_price__lte=max_value)
     return qs.order_by(*SORT_MAP.get(order_by or "default", SORT_MAP["default"]))
 
 

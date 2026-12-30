@@ -25,6 +25,7 @@ from services.common import (
     ok,
     page_size_default,
     price_float,
+    safe_int,
     spec_load,
 )
 
@@ -76,6 +77,8 @@ def _sliders():
 def goods_list(request):
     params = _params(request)
     order_by = params.get("order_by", "default")
+    page = safe_int(params.get("page", 1), 1)
+    page_size = safe_int(params.get("page_size", page_size_default()), page_size_default())
     queryset = goods_service.goods_queryset(
         category_id=params.get("category_id") or None,
         brand_id=params.get("brand_id") or None,
@@ -84,8 +87,6 @@ def goods_list(request):
         max_price=params.get("max_price"),
         order_by=order_by,
     )
-    page = int(params.get("page", 1) or 1)
-    page_size = int(params.get("page_size", page_size_default()) or page_size_default())
     page_data = _paginate(queryset, page, page_size)
     return json_response(ok({
         "data": goods_service.goods_cards(page_data["data"]),
@@ -251,7 +252,7 @@ def order_create(request):
     if params.get("address_id"):
         from apps.user.models import UserAddress
 
-        address = UserAddress.objects.filter(id=int(params["address_id"]), user_id=user.id).first()
+        address = UserAddress.objects.filter(id=safe_int(params.get("address_id")), user_id=user.id).first()
     if not address:
         address = buy_service.address_list(user.id)
         address = address[0] if address else None
@@ -262,7 +263,7 @@ def order_create(request):
     if params.get("payment_id"):
         from apps.order.models import Payment
 
-        payment = Payment.objects.filter(id=int(params["payment_id"]), is_enable=1).first()
+        payment = Payment.objects.filter(id=safe_int(params.get("payment_id")), is_enable=1).first()
 
     created = order_service.create_order(
         user, items, address, payment,
@@ -279,7 +280,7 @@ def order_list(request):
         return error
     params = _params(request)
     queryset = order_service.order_queryset(user.id, status=params.get("status", "all"), keyword=params.get("keyword", ""))
-    page_data = _paginate(queryset, int(params.get("page", 1) or 1), page_size_default())
+    page_data = _paginate(queryset, safe_int(params.get("page", 1), 1), page_size_default())
     return json_response(ok({
         "data": [order_service.order_summary(o) for o in page_data["data"]],
         "total": page_data["total"],
@@ -295,7 +296,7 @@ def order_detail(request):
     params = _params(request)
     from apps.order.models import Order
 
-    order = Order.objects.filter(id=int(params.get("id", 0)), user_id=user.id, user_is_delete_time=0).first()
+    order = Order.objects.filter(id=safe_int(params.get("id")), user_id=user.id, user_is_delete_time=0).first()
     if not order:
         return json_response(fail("订单不存在"))
     data = order_service.order_detail_data(order)

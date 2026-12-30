@@ -9,7 +9,7 @@ from django.shortcuts import render
 from apps.goods.models import Brand, GoodsBrowse, GoodsComments
 from services import goods as goods_service
 from services import user as user_service
-from services.common import is_ajax, now_ts, paginate, page_size_default
+from services.common import is_ajax, now_ts, paginate, page_size_default, safe_int
 
 
 def _goods_page_context(request, queryset, title: str, extra: dict | None = None):
@@ -38,7 +38,11 @@ def _goods_page_context(request, queryset, title: str, extra: dict | None = None
 
 
 def category(request, category_id=None):
-    category_id = category_id or request.GET.get("category_id") or request.GET.get("id")
+    raw_id = category_id if category_id is not None else (
+        request.GET.get("category_id") or request.GET.get("id")
+    )
+    # 非法参数容错：忽略非数字分类 id，展示全部商品
+    category_id = safe_int(raw_id, 0) or None
     order_by = request.GET.get("order_by", "default")
     categories = goods_service.category_tree(0)
 
@@ -47,7 +51,7 @@ def category(request, category_id=None):
     if category_id:
         from apps.goods.models import GoodsCategory
 
-        current = GoodsCategory.objects.filter(id=int(category_id)).first()
+        current = GoodsCategory.objects.filter(id=category_id).first()
         if not current:
             return render(request, "404.html", status=404)
         title = current.name
@@ -71,10 +75,12 @@ def search(request):
 
 
 def brand_list(request, brand_id=None):
-    brand_id = brand_id or request.GET.get("brand_id")
+    raw_id = brand_id if brand_id is not None else request.GET.get("brand_id")
+    brand_id = safe_int(raw_id, 0) or None
     order_by = request.GET.get("order_by", "default")
-    queryset = goods_service.goods_queryset(brand_id=brand_id, order_by=order_by) if brand_id else goods_service.goods_queryset(order_by=order_by)
-    current = Brand.objects.filter(id=int(brand_id)).first() if brand_id else None
+    queryset = goods_service.goods_queryset(brand_id=brand_id, order_by=order_by) if brand_id \
+        else goods_service.goods_queryset(order_by=order_by)
+    current = Brand.objects.filter(id=brand_id).first() if brand_id else None
     return _goods_page_context(request, queryset, current.name if current else "品牌专区", {
         "brands": goods_service.brands(),
         "current_brand": current,

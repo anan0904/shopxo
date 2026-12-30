@@ -27,7 +27,7 @@ from apps.order.models import (
 from apps.user.models import Message, User, UserAddress
 from services import config as config_service
 from services import goods as goods_service
-from services.common import fail, now_ts, ok, price_float, spec_json, spec_load, spec_text
+from services.common import fail, now_ts, ok, price_float, safe_int, spec_json, spec_load, spec_text
 
 STATUS_TEXT = {
     0: "待确认",
@@ -527,9 +527,11 @@ def order_queryset(user_id: int | None = None, status=None, keyword: str = "", p
     else:
         qs = qs.filter(is_delete_time=0)
     if status not in (None, "", "all"):
-        qs = qs.filter(status=int(status))
+        status_value = safe_int(status, -1)
+        qs = qs.filter(status=status_value) if status_value >= 0 else qs.none()
     if pay_status not in (None, ""):
-        qs = qs.filter(pay_status=int(pay_status))
+        pay_value = safe_int(pay_status, -1)
+        qs = qs.filter(pay_status=pay_value) if pay_value >= 0 else qs.none()
     if keyword:
         qs = qs.filter(Q(order_no__icontains=keyword) | Q(user_note__icontains=keyword))
     return qs.order_by("-id")

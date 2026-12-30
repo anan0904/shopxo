@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import time
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import wraps
 
 from django.http import JsonResponse
@@ -70,14 +70,36 @@ def price_float(value) -> float:
 
 
 # --------------------------------------------------------------------------
+# 参数容错
+# --------------------------------------------------------------------------
+def safe_int(value, default: int = 0) -> int:
+    """把外部参数转成 int，非法值返回默认值（避免 500）。"""
+    try:
+        text = str(value).strip()
+        if not text:
+            return default
+        return int(float(text))
+    except (TypeError, ValueError):
+        return default
+
+
+def safe_decimal(value, default=None):
+    """把外部参数转成 Decimal，非法值返回默认值。"""
+    try:
+        text = str(value).strip()
+        if not text:
+            return default
+        return Decimal(text)
+    except (InvalidOperation, TypeError, ValueError):
+        return default
+
+
+# --------------------------------------------------------------------------
 # 分页
 # --------------------------------------------------------------------------
 def paginate(queryset, page: int, page_size: int = 20, max_size: int = 100) -> dict:
-    try:
-        page = max(1, int(page))
-    except (TypeError, ValueError):
-        page = 1
-    page_size = min(max(1, int(page_size)), max_size)
+    page = max(1, safe_int(page, 1))
+    page_size = min(max(1, safe_int(page_size, 20)), max_size)
     total = queryset.count()
     start = (page - 1) * page_size
     items = list(queryset[start:start + page_size])
