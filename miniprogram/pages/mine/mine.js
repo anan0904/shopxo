@@ -13,6 +13,7 @@ const ORDER_TABS = [
 const GRIDS = [
   { key: 'favorite', label: '收藏夹', icon: '/assets/icons/mine-fav.png' },
   { key: 'history', label: '我的足迹', icon: '/assets/icons/mine-history.png' },
+  { key: 'articles', label: '平台文章', icon: '/assets/icons/mine-help.png' },
   { key: 'service', label: '联系客服', icon: '/assets/icons/mine-service.png' },
   { key: 'chat', label: '聊天列表', icon: '/assets/icons/mine-chat.png' },
   { key: 'setting', label: '系统设置', icon: '/assets/icons/mine-setting.png' },
@@ -35,6 +36,8 @@ Page({
     userInfo: null,
     point: FALLBACK_POINT,
     distanceText: '',
+    siteName: '阳光孝守',
+    shopTel: '',
     orderTabs: ORDER_TABS,
     grids: GRIDS
   },
@@ -46,6 +49,10 @@ Page({
     } catch (e) {
       // 忽略，使用默认值
     }
+    // 站点设置落地：站点名称/客服电话来自后台「站点设置」
+    store.meta().then((res) => {
+      this.setData({ siteName: res.siteName || this.data.siteName, shopTel: res.shopTel || '' });
+    }).catch(function () {});
   },
 
   onShow() {
@@ -96,17 +103,21 @@ Page({
       wx.navigateTo({ url: '/pages/list/list?history=1' });
     } else if (key === 'feedback') {
       wx.navigateTo({ url: '/pages/feedback/feedback' });
+    } else if (key === 'articles') {
+      wx.navigateTo({ url: '/pages/article/article' });
     } else if (key === 'setting') {
       wx.openSetting({});
     } else if (key === 'service') {
+      // 客服电话来自后台「站点设置」common_shop_tel
+      const tel = this.data.shopTel || '4008001234';
       wx.showModal({
         title: '联系客服',
-        content: '客服热线：400-800-1234（08:30-20:30）',
+        content: '客服热线：' + tel.replace('-', ' ') + '（08:30-20:30）',
         confirmText: '拨打',
         confirmColor: '#C2453D',
         success: function (res) {
           if (res.confirm) {
-            wx.makePhoneCall({ phoneNumber: '4008001234', fail: function () {} });
+            wx.makePhoneCall({ phoneNumber: tel.replace(/-/g, ''), fail: function () {} });
           }
         }
       });
@@ -115,7 +126,7 @@ Page({
     } else if (key === 'complain') {
       wx.showModal({
         title: '我的投诉',
-        content: '暂无投诉记录。如需帮助可拨打客服热线 400-800-1234。',
+        content: '暂无投诉记录。如需帮助可拨打客服热线 ' + (this.data.shopTel || '400-800-1234') + '。',
         showCancel: false
       });
     } else if (key === 'help') {

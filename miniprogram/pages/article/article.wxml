@@ -1,0 +1,19 @@
+<view class="article-page">
+  <block wx:if="{{!empty}}">
+    <view class="article-card card" wx:for="{{articles}}" wx:key="id" bindtap="goDetail" data-id="{{item.id}}">
+      <image class="art-cover" src="{{item.cover}}" mode="aspectFill" wx:if="{{item.cover}}" />
+      <view class="art-body">
+        <view class="art-title-row">
+          <text class="art-title">{{item.title}}</text>
+          <text class="art-badge" wx:if="{{item.homeRecommended}}">推荐</text>
+        </view>
+        <text class="art-desc">{{item.desc}}</text>
+        <text class="art-time">{{item.createdAt}}</text>
+      </view>
+    </view>
+  </block>
+  <view class="empty" wx:if="{{empty}}">
+    <text class="empty-text">暂无文章</text>
+  </view>
+  <view class="safe-bottom"></view>
+</view>

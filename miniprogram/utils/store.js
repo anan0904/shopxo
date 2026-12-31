@@ -135,6 +135,11 @@ function payments() {
   return api.get('/payments');
 }
 
+/** 后台文章管理：启用文章列表；传 id 取单篇详情 */
+function articles(id) {
+  return api.get(id ? '/articles/' + encodeURIComponent(id) : '/articles');
+}
+
 /** payment: 支付渠道代码（来自 payments()），缺省由后端取第一个启用渠道 */
 function payOrder(id, payment) {
   return orderAction(id, 'pay', payment ? { payment: payment } : undefined);
@@ -239,6 +244,7 @@ module.exports = {
   orderDetail: orderDetail,
   orderAction: orderAction,
   payments: payments,
+  articles: articles,
   payOrder: payOrder,
   cancelOrder: cancelOrder,
   shipOrder: shipOrder,

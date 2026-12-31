@@ -61,6 +61,6 @@
     </view>
   </view>
 
-  <view class="mine-footer">阳光孝守 · 让孝心陪伴每一位长辈</view>
+  <view class="mine-footer">{{siteName}} · 让孝心陪伴每一位长辈</view>
   <view class="safe-bottom"></view>
 </view>

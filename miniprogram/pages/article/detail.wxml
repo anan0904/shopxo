@@ -1,0 +1,14 @@
+<view class="article-detail">
+  <view class="card" wx:if="{{article}}">
+    <view class="det-head">
+      <text class="det-title">{{article.title}}</text>
+      <text class="det-badge" wx:if="{{article.homeRecommended}}">推荐</text>
+    </view>
+    <text class="det-time">{{article.createdAt}}</text>
+    <image class="det-cover" src="{{article.cover}}" mode="aspectFill" wx:if="{{article.cover}}" />
+    <view class="det-content">
+      <text class="det-text">{{article.content}}</text>
+    </view>
+  </view>
+  <view class="safe-bottom"></view>
+</view>

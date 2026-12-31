@@ -11,7 +11,9 @@
     "pages/orders/orders",
     "pages/search/search",
     "pages/list/list",
-    "pages/feedback/feedback"
+    "pages/feedback/feedback",
+    "pages/article/article",
+    "pages/article/detail/detail"
   ],
   "window": {
     "backgroundTextStyle": "dark",

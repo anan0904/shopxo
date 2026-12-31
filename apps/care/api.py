@@ -29,7 +29,7 @@ from django.views.decorators.csrf import csrf_exempt
 from apps.care.models import Banner, Booking, Feedback, HotKeyword, ServicePoint, Staff, TimeSlot
 from apps.cart.models import Cart
 from apps.goods.models import Brand, Goods, GoodsBrowse, GoodsCategory, GoodsCategoryJoin, GoodsComments, GoodsFavor, GoodsParams, GoodsSpecBase
-from apps.core.models import Express
+from apps.core.models import Article, Express
 from apps.order.models import Order, OrderAddress, OrderDetail, OrderExpress, Payment
 from apps.user.models import SearchHistory, User, UserAddress
 from services import config as config_service
@@ -666,6 +666,32 @@ def catalog_meta(request: HttpRequest):
         "shopTel": config_service.get("common_shop_tel", ""),
         "aftersaleDays": config_service.get_int("common_aftersale_time", 0),
     })
+
+
+# ---------------------------------------------------------------- 文章（后台「文章管理」落地）
+def article_dict(article: Article) -> dict:
+    return {
+        "id": article.id,
+        "title": article.title,
+        "desc": article.describe,
+        "cover": article.cover,
+        "homeRecommended": article.is_home_recommended,
+        "content": re.sub(r"<[^>]+>", "", article.content or "").strip(),
+        "createdAt": ts_str(article.add_time),
+    }
+
+
+@api_view
+def articles_view(request: HttpRequest, article_id: str = ""):
+    article_id = article_id or request.GET.get("id", "")
+    qs = Article.objects.filter(is_enable=1)
+    if article_id:
+        article = qs.filter(id=int(article_id) if article_id.isdigit() else 0).first()
+        if article is None:
+            raise ApiError(404, "文章不存在或已停用")
+        return JsonResponse({"article": article_dict(article)})
+    rows = qs.order_by("-is_home_recommended", "-add_time", "-id")[:50]
+    return JsonResponse({"articles": [article_dict(a) for a in rows]})
 
 
 # ---------------------------------------------------------------- 购物车

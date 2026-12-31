@@ -1,0 +1,12 @@
+.article-page { padding: 16rpx; }
+.article-card { margin-bottom: 16rpx; overflow: hidden; }
+.art-cover { width: 100%; max-height: 320rpx; display: block; }
+.art-body { padding: 16rpx 24rpx; }
+.art-title-row { display: flex; align-items: center; gap: 12rpx; }
+.art-title { font-size: 30rpx; font-weight: 600; color: #222; flex: 1; }
+.art-badge { font-size: 20rpx; color: #C2453D; border: 1rpx solid #C2453D; border-radius: 6rpx; padding: 2rpx 10rpx; }
+.art-desc { display: block; font-size: 24rpx; color: #666; margin-top: 8rpx; }
+.art-time { display: block; font-size: 20rpx; color: #999; margin-top: 8rpx; }
+.empty { padding: 120rpx 0; text-align: center; }
+.empty-text { font-size: 26rpx; color: #999; }
+.safe-bottom { height: 20rpx; }
