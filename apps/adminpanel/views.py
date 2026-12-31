@@ -56,7 +56,7 @@ def login_view(request):
     if request.method == "POST":
         from apps.adminpanel.models import Admin
         from services import security
-        from services.user import pwd_encrypt
+        from services import user as user_service
 
         accounts = (request.POST.get("accounts") or "").strip()
         pwd = request.POST.get("pwd") or ""
@@ -72,14 +72,17 @@ def login_view(request):
         if not admin:
             security.record_failure("admin", accounts, ip)
             error = "管理员帐号不存在"
-        elif admin.login_pwd != pwd_encrypt(pwd, admin.login_salt):
+        elif not user_service.pwd_verify(admin.login_pwd, admin.login_salt, pwd):
             left = security.record_failure("admin", accounts, ip)
             error = f"密码错误次数过多，请 {left} 秒后再试" if left > 0 else "密码错误"
         else:
             security.clear_failures("admin", accounts, ip)
+            # 登录成功后把旧 md5 口令透明升级为 Django PBKDF2
+            if not user_service.is_django_hash(admin.login_pwd):
+                admin.login_pwd = user_service.pwd_make(pwd)
             admin.login_total = admin.login_total + 1
             admin.login_time = now_ts()
-            admin.save(update_fields=["login_total", "login_time"])
+            admin.save(update_fields=["login_pwd", "login_total", "login_time"])
             request.session["admin_id"] = admin.id
             request.session.modified = True
             return HttpResponseRedirect("/admin/")
@@ -90,6 +93,35 @@ def logout_view(request):
     request.session.pop("admin_id", None)
     request.session.modified = True
     return HttpResponseRedirect("/admin/login/")
+
+
+@admin_login_required
+def password_view(request):
+    """管理员修改自己的登录密码（PBKDF2 存储，兼容旧 md5 校验）。"""
+    from apps.adminpanel.models import Admin
+    from services import user as user_service
+
+    message = ""
+    success = False
+    if request.method == "POST":
+        admin = Admin.objects.filter(id=request.session.get("admin_id")).first()
+        old_pwd = request.POST.get("old_pwd") or ""
+        new_pwd = request.POST.get("new_pwd") or ""
+        confirm_pwd = request.POST.get("confirm_pwd") or ""
+        if not admin:
+            message = "管理员不存在"
+        elif not user_service.pwd_verify(admin.login_pwd, admin.login_salt, old_pwd):
+            message = "原密码错误"
+        elif not new_pwd or len(new_pwd) < 6:
+            message = "新密码长度不能小于6位"
+        elif new_pwd != confirm_pwd:
+            message = "两次新密码输入不一致"
+        else:
+            admin.login_pwd = user_service.pwd_make(new_pwd)
+            admin.save(update_fields=["login_pwd"])
+            success = True
+            message = "密码修改成功"
+    return render(request, "admin/password.html", {"message": message, "success": success})
 
 
 # --------------------------------------------------------------------------

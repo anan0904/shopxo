@@ -87,6 +87,7 @@ urlpatterns = [
     # ---------------------------------------------------------------- 后台
     path("admin/login/", admin_views.login_view, name="admin_login"),
     path("admin/logout/", admin_views.logout_view, name="admin_logout"),
+    path("admin/password/", admin_views.password_view, name="admin_password"),
     path("admin/", admin_views.dashboard, name="admin_dashboard"),
     path("admin/goods/", admin_views.goods_list, name="admin_goods"),
     path("admin/goods/form/", admin_views.goods_form, name="admin_goods_add"),

@@ -1,12 +1,16 @@
 """用户服务（原 UserService / UserAddressService / GoodsFavorService 的子集）。
 
-密码算法与原系统保持一致：md5(salt + 明文)，因此迁移过来的用户数据可直接登录。
+密码存储：兼容原系统 md5(salt + 明文)，登录成功后透明升级为 Django PBKDF2（make_password）；
+校验时同时支持两种格式（Django 哈希优先，非法/旧格式回退 md5）。
 """
 from __future__ import annotations
 
 import hashlib
+import hmac
 import random
 import string
+
+from django.contrib.auth.hashers import check_password, make_password
 
 from apps.goods.models import GoodsFavor
 from apps.user.models import User, UserAddress, UserIntegralLog
@@ -21,6 +25,39 @@ def random_salt(length: int = 6) -> str:
 def pwd_encrypt(pwd: str, salt: str) -> str:
     """原系统 LoginPwdEncryption：md5(salt + pwd)。"""
     return hashlib.md5(f"{salt}{pwd}".encode("utf-8")).hexdigest()
+
+
+DJANGO_HASH_PREFIXES = ("pbkdf2_sha256$", "pbkdf2_sha1$", "argon2$", "bcrypt$", "scrypt$")
+
+
+def is_django_hash(value: str) -> bool:
+    return str(value or "").startswith(DJANGO_HASH_PREFIXES)
+
+
+def pwd_make(pwd: str) -> str:
+    """生成 Django PBKDF2 口令哈希。"""
+    return make_password(pwd or "")
+
+
+def pwd_verify(encoded: str, salt: str, pwd: str) -> bool:
+    """口令校验：Django 哈希优先，回退原系统 md5(salt + pwd)。"""
+    encoded = str(encoded or "")
+    if is_django_hash(encoded):
+        try:
+            return check_password(pwd or "", encoded)
+        except Exception:  # noqa: BLE001 无效哈希视为校验失败
+            return False
+    return hmac.compare_digest(encoded, pwd_encrypt(pwd or "", salt or ""))
+
+
+def pwd_upgrade_if_needed(user: User, pwd: str) -> bool:
+    """登录成功后把旧 md5 口令透明升级为 Django PBKDF2。"""
+    if is_django_hash(getattr(user, "pwd", "")):
+        return False
+    user.pwd = pwd_make(pwd)
+    user.upd_time = now_ts()
+    user.save(update_fields=["pwd", "upd_time"])
+    return True
 
 
 def user_status_check(user: User) -> dict:
@@ -57,13 +94,14 @@ def login(request, accounts: str, pwd: str) -> dict:
     check = user_status_check(user)
     if check["code"] != 0:
         return check
-    if user.pwd != pwd_encrypt(pwd, user.salt):
+    if not pwd_verify(user.pwd, user.salt, pwd):
         left = security.record_failure("pwd", accounts, ip)
         if left > 0:
             return fail(f"密码错误次数过多，请 {left} 秒后再试")
         return fail("密码错误")
 
     security.clear_failures("pwd", accounts, ip)
+    pwd_upgrade_if_needed(user, pwd)
     user.upd_time = now_ts()
     user.save(update_fields=["upd_time"])
     request.session["user_id"] = user.id
@@ -110,7 +148,7 @@ def register(request, username: str, pwd: str, pwd_confirm: str, mobile: str = "
     user = User.objects.create(
         username=username,
         nickname=username,
-        pwd=pwd_encrypt(pwd, salt),
+        pwd=pwd_make(pwd),
         salt=salt,
         mobile=mobile,
         email=email,
@@ -188,17 +226,15 @@ def profile_update(user: User, data: dict) -> dict:
 
 
 def password_update(user: User, old_pwd: str, new_pwd: str, confirm_pwd: str) -> dict:
-    if user.pwd != pwd_encrypt(old_pwd or "", user.salt):
+    if not pwd_verify(user.pwd, user.salt, old_pwd or ""):
         return fail("原密码错误")
     if not new_pwd or len(new_pwd) < 6:
         return fail("新密码长度不能小于6位")
     if new_pwd != confirm_pwd:
         return fail("两次新密码输入不一致")
-    salt = random_salt()
-    user.salt = salt
-    user.pwd = pwd_encrypt(new_pwd, salt)
+    user.pwd = pwd_make(new_pwd)
     user.upd_time = now_ts()
-    user.save(update_fields=["salt", "pwd", "upd_time"])
+    user.save(update_fields=["pwd", "upd_time"])
     return ok(msg="密码修改成功")
 
 

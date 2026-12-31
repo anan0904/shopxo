@@ -11,7 +11,7 @@ class Admin(models.Model):
     token = models.CharField(max_length=60, default="", db_index=True, verbose_name="token")
     avatar = models.CharField(max_length=255, default="", verbose_name="用户头像地址")
     username = models.CharField(max_length=30, default="", verbose_name="用户名")
-    login_pwd = models.CharField(max_length=32, default="", verbose_name="登录密码")
+    login_pwd = models.CharField(max_length=128, default="", verbose_name="登录密码")
     login_salt = models.CharField(max_length=6, default="", verbose_name="登录密码配合加密字符串")
     mobile = models.CharField(max_length=11, default="", verbose_name="手机号码")
     email = models.CharField(max_length=60, default="", verbose_name="邮箱")

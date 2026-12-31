@@ -127,6 +127,32 @@ def main() -> int:
     check("登录跳转成功", resp.status_code == 302)
     check("用户中心可访问", client.get("/user/").status_code == 200)
 
+    from services import user as user_service
+
+    user.refresh_from_db()
+    check("旧 md5 口令登录后升级为 PBKDF2", user.pwd.startswith("pbkdf2_sha256$"), user.pwd[:20])
+    relogin = Client()
+    relogin.get("/user/login/")
+    resp = relogin.post("/user/login/", {
+        "accounts": "demo", "pwd": "123456", "referer": "/user/", "csrfmiddlewaretoken": csrf(relogin),
+    })
+    check("升级后口令仍可登录", resp.status_code == 302)
+    bad_login = Client()
+    bad_login.get("/user/login/")
+    resp = bad_login.post("/user/login/", {
+        "accounts": "demo", "pwd": "wrong-pwd", "csrfmiddlewaretoken": csrf(bad_login),
+    })
+    check("升级后错误口令被拒绝", "密码错误" in resp.content.decode(), f"status={resp.status_code}")
+
+    upd = user_service.password_update(user, "123456", "demo654321", "demo654321")
+    user.refresh_from_db()
+    check("前台改密写入 PBKDF2",
+          upd["code"] == 0 and user.pwd.startswith("pbkdf2_sha256$"), upd["msg"])
+    check("前台新密码可校验", user_service.pwd_verify(user.pwd, user.salt, "demo654321"))
+    upd = user_service.password_update(user, "demo654321", "123456", "123456")
+    user.refresh_from_db()
+    check("前台改密恢复原密码", upd["code"] == 0, upd["msg"])
+
     print("\n== 3. 加入购物车 ==")
     from apps.cart.models import Cart
 
@@ -337,6 +363,33 @@ def main() -> int:
     resp = admin.post("/admin/login/", {"accounts": "admin", "pwd": "shopxo", "csrfmiddlewaretoken": csrf(admin)})
     check("管理员登录成功", resp.status_code == 302)
     check("仪表盘可访问", admin.get("/admin/").status_code == 200)
+
+    from apps.adminpanel.models import Admin
+
+    admin_row = Admin.objects.filter(username="admin").first()
+    check("管理员旧 md5 口令升级为 PBKDF2",
+          admin_row is not None and admin_row.login_pwd.startswith("pbkdf2_sha256$"),
+          (admin_row.login_pwd or "")[:20])
+    check("后台改密页可访问", admin.get("/admin/password/").status_code == 200)
+    resp = admin.post("/admin/password/", {
+        "old_pwd": "shopxo", "new_pwd": "shopxo2024", "confirm_pwd": "shopxo2024",
+        "csrfmiddlewaretoken": csrf(admin),
+    })
+    admin_row.refresh_from_db()
+    check("后台改密写入 PBKDF2 且生效",
+          user_service.pwd_verify(admin_row.login_pwd, admin_row.login_salt, "shopxo2024"))
+    resp = admin.post("/admin/password/", {
+        "old_pwd": "shopxo2024", "new_pwd": "shopxo", "confirm_pwd": "shopxo",
+        "csrfmiddlewaretoken": csrf(admin),
+    })
+    admin_row.refresh_from_db()
+    check("后台改密恢复原密码",
+          user_service.pwd_verify(admin_row.login_pwd, admin_row.login_salt, "shopxo"))
+    resp = admin.post("/admin/password/", {
+        "old_pwd": "bad-old", "new_pwd": "abcdef", "confirm_pwd": "abcdef",
+        "csrfmiddlewaretoken": csrf(admin),
+    })
+    check("后台改密原密码错误被拒绝", "原密码错误" in resp.content.decode())
     check("商品管理可访问", admin.get("/admin/goods/").status_code == 200)
     check("分类管理可访问", admin.get("/admin/category/").status_code == 200)
     check("品牌管理可访问", admin.get("/admin/brand/").status_code == 200)

@@ -58,7 +58,7 @@ class User(models.Model):
     number_code = models.CharField(max_length=30, default="", verbose_name="会员码")
     status = models.SmallIntegerField(default=0, db_index=True, verbose_name="状态（0正常, 1禁止发言, 2禁止登录）")
     salt = models.CharField(max_length=32, default="", verbose_name="配合密码加密串")
-    pwd = models.CharField(max_length=32, default="", verbose_name="登录密码")
+    pwd = models.CharField(max_length=128, default="", verbose_name="登录密码")
     username = models.CharField(max_length=60, default="", db_index=True, verbose_name="用户名")
     nickname = models.CharField(max_length=60, default="", verbose_name="用户昵称")
     mobile = models.CharField(max_length=30, default="", db_index=True, verbose_name="手机号码")
