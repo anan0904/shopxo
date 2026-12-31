@@ -13,6 +13,8 @@
 
 ## 1. 快速开始
 
+环境要求：Python ≥ 3.12（当前验证组合：Python 3.13 + Django 6.1.4），无需 Node。
+
 ```bash
 # 0) 本地开发必须显式打开调试模式（生产默认关闭，且要求显式 SECRET_KEY）
 export SHOPXO_DEBUG=1
@@ -52,7 +54,7 @@ python manage.py runserver 0.0.0.0:8000
 export SHOPXO_DEBUG=0 \
        SHOPXO_SECRET_KEY="$(python -c 'import secrets;print(secrets.token_urlsafe(50))')" \
        SHOPXO_ALLOWED_HOSTS=shop.example.com SHOPXO_HTTPS=1
-python manage.py check --deploy      # 0 issues
+python manage.py check --deploy      # 应无 ERROR；未配置支付渠道时会有 2 条 shopxo.W001 告警（WARNING，不阻断）
 python manage.py collectstatic --noinput
 ```
 
@@ -66,7 +68,7 @@ python manage.py collectstatic --noinput
 | 支付回调 | `/pay/notify/<channel>/` 与 `/api/pay/notify/<channel>/` 同一套校验：支付宝 RSA2 验签、微信平台证书验签（时间戳 5 分钟内、商户号/应用号匹配、AES-GCM 解密并校验金额）；模拟支付校验会话用户与支付单归属；重复回调幂等、已关闭支付单拒绝。**真实渠道未配置（含微信平台证书/公钥缺失）时一律拒收回调**，仅本站收银台带 `mock=1` 的模拟回调可用 |
 | 口令存储 | 兼容旧 `md5(salt+pwd)` 校验，前台密码登录、验证码登录、后台登录成功后透明升级为 Django PBKDF2；注册、前台改密、后台 `/admin/password/` 改密直接写 PBKDF2 |
 | 会话安全 | 前台密码/验证码登录与后台登录成功后 `request.session.cycle_key()`，防会话固定 |
-| 富文本 | 商品详情 `content_web`、文章正文 `content` 输出前经 `services/richtext.clean()` 白名单清洗：移除 `script/style/iframe/form` 与 `on*` 事件，保留排版标签、图片与 http/https/mailto 链接 |
+| 富文本 | 商品详情 `content_web`（页面与 `/api/goods/detail/`）、文章正文、DIY 组件（HTML/公告）、自定义页 HTML、站点公告与版权、均经 `services/richtext.clean()` 白名单清洗：移除 `script/style/iframe/form` 与 `on*` 事件，保留排版标签、图片与 http/https/mailto 链接；**`data:`（base64 内联图片）会被剥离**，请使用上传后的图片 URL |
 | 匿名浏览 | 商品/文章详情的浏览记录与访问量仅对登录用户写库，避免匿名流量放大数据库写 |
 | 接口鉴权 | 业务写接口需登录会话 + CSRF Token（表单 `csrfmiddlewaretoken` 或请求头 `X-CSRFToken`）；仅支付回调、登录/注册/验证码发送保留 CSRF 豁免。纯 API 客户端（APP/小程序）通过 `GET /api/csrf/` 获取 Token，缺少 Token 返回 403 + `code=-101` |
 | 支付渠道 | 真实渠道（支付宝/微信）配置不完整时默认**收银台不可用并报错**，不静默回退模拟支付；仅显式调试开关 `common_pay_mock_fallback_allow=1` / `SHOPXO_PAY_MOCK_FALLBACK=1` 可回退；`python manage.py check` 通过 system check `shopxo.W001` 输出渠道告警（前台提示不回显缺失配置项，仅后台展示） |
@@ -340,6 +342,15 @@ curl -b cookie.txt -H "X-CSRFToken: <csrf_token>" -d "goods_id=1&stock=1" https:
 
 ---
 
+### 割接提示（口令与旧端）
+
+- 用户/管理员首次成功登录后，口令会从 `md5(salt+pwd)` 透明升级为 Django PBKDF2，**不可逆**；
+  若切换期旧 PHP 站点仍连接同一个 `sxo_` 库，已升级账号将无法在旧端登录（旧端只认 md5）。
+  建议整站切换后停用旧端，或让 Django 版本使用独立数据库。
+- 口令不做 trim：前后空格属于密码的一部分，迁移脚本与登录流程都不要自动裁剪。
+
+---
+
 ## 6. 生产部署清单
 
 ### 6.1 环境变量
@@ -403,10 +414,22 @@ sudo systemctl daemon-reload && sudo systemctl enable --now shopxo
 ### 6.4 Nginx
 
 ```nginx
+# HTTP -> HTTPS 跳转
 server {
     listen 80;
     server_name shop.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name shop.example.com;
     client_max_body_size 20m;
+
+    ssl_certificate     /etc/letsencrypt/live/shop.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/shop.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
 
     location /static/ { alias /srv/shopxo/staticfiles/; expires 7d; }
     location /media/  { alias /srv/shopxo/media/; expires 7d; }
@@ -421,10 +444,13 @@ server {
 }
 ```
 
+> 启用 HTTPS 后需同步设置 `SHOPXO_HTTPS=1`、`SHOPXO_CSRF_TRUSTED_ORIGINS=https://shop.example.com`。
+
 ### 6.5 MySQL 与 Redis
 
 - MySQL：创建 `utf8mb4` 库并设置 `SHOPXO_DB_*`，`pip install mysqlclient`，重新 `migrate`。
 - Redis：`pip install redis` 并设置 `SHOPXO_REDIS_URL`（缓存用于登录限速、验证码）；会话仍存数据库，可平滑切换。
+  **未安装 redis 包却设置了 `SHOPXO_REDIS_URL` 时，Django 启动阶段会直接抛出 `ImproperlyConfigured` 并提示 `pip install redis`**（快速失败，不会在登录请求时才 500）。
 
 ### 6.6 定时任务
 
