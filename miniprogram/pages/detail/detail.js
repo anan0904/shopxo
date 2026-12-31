@@ -99,7 +99,7 @@ Page({
   onShareAppMessage() {
     const product = this.data.product;
     return {
-      title: product ? product.name : '阳光孝守',
+      title: product ? (product.seoTitle || product.name) : '阳光孝守',
       path: '/pages/detail/detail?id=' + (product ? product.id : '')
     };
   }

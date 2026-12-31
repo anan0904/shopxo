@@ -139,6 +139,7 @@ class GoodsBrowse(models.Model):
 class GoodsCategory(models.Model):
     id = models.AutoField(primary_key=True, verbose_name="自增id")
     pid = models.PositiveIntegerField(default=0, db_index=True, verbose_name="父id")
+    key = models.CharField(max_length=32, default="", db_index=True, verbose_name="业务唯一标记；养老小程序分类/子分类迁移扩展字段（如 peizhen、s01）")
     icon = models.CharField(max_length=255, default="", verbose_name="icon图标")
     icon_active = models.CharField(max_length=255, default="", verbose_name="选中图标")
     realistic_images = models.CharField(max_length=255, default="", verbose_name="实景图")

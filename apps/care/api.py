@@ -28,7 +28,7 @@ from django.views.decorators.csrf import csrf_exempt
 
 from apps.care.models import Banner, Booking, Feedback, HotKeyword, ServicePoint, Staff, TimeSlot
 from apps.cart.models import Cart
-from apps.goods.models import Goods, GoodsBrowse, GoodsCategory, GoodsCategoryJoin, GoodsComments, GoodsFavor, GoodsParams, GoodsSpecBase
+from apps.goods.models import Brand, Goods, GoodsBrowse, GoodsCategory, GoodsCategoryJoin, GoodsComments, GoodsFavor, GoodsParams, GoodsSpecBase
 from apps.order.models import Order, OrderAddress, OrderDetail
 from apps.user.models import SearchHistory, User, UserAddress
 from services import order as order_service
@@ -215,6 +215,8 @@ def product_dict(goods: Goods, category_name: str = "") -> dict:
     params = goods_params_map(goods.id)
     extra_flow = parse_json(params.get("flow", "")) if params.get("flow") else []
     extra_guarantees = parse_json(params.get("guarantees", "")) if params.get("guarantees") else []
+    # 后台商品管理：品牌与 SEO 标题透出（小程序品牌标签 / 分享标题消费）
+    brand = Brand.objects.filter(id=goods.brand_id, is_enable=1).first() if goods.brand_id else None
     # 分类 / 子类信息（经由 GoodsCategoryJoin）
     category_id = ""
     sub = ""
@@ -238,6 +240,8 @@ def product_dict(goods: Goods, category_name: str = "") -> dict:
         "originalPrice": goods_original_price(goods),
         "sales": goods.sales_count,
         "inventory": goods_stock(goods),
+        "brandName": brand.name if brand else "",
+        "seoTitle": goods.seo_title,
         "tag": params.get("tag", ""),
         "image": product_image(goods),
         "unit": params.get("unit", "") or goods.inventory_unit,
@@ -466,17 +470,19 @@ def auth_logout(request: HttpRequest):
 # ---------------------------------------------------------------- 目录
 @api_view
 def catalog_categories(request: HttpRequest):
-    tops = GoodsCategory.objects.filter(pid=0).order_by("sort", "id")
-    subs_all = GoodsCategory.objects.filter(pid__gt=0).order_by("sort", "id")
+    # 后台分类管理：停用分类不下发；vice_name / 首页推荐位透出供小程序展示
+    tops = GoodsCategory.objects.filter(pid=0, is_enable=1).order_by("sort", "id")
+    subs_all = GoodsCategory.objects.filter(pid__gt=0, is_enable=1).order_by("sort", "id")
     by_cat: dict[int, list[dict]] = {}
     for sub in subs_all:
-        by_cat.setdefault(sub.pid, []).append({"id": sub.key, "name": sub.name, "icon": sub.icon})
+        by_cat.setdefault(sub.pid, []).append({"id": sub.key, "name": sub.name, "icon": sub.icon, "viceName": sub.vice_name})
     cats = [
         {
             "id": c.key,
             "name": c.name,
             "icon": c.icon,
             "desc": c.describe,
+            "homeRecommended": c.is_home_recommended,
             "subs": by_cat.get(c.id, []),
         }
         for c in tops

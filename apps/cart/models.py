@@ -16,6 +16,7 @@ class Cart(models.Model):
     price = models.DecimalField(max_digits=10, decimal_places=2, default=0, verbose_name="销售价格")
     stock = models.PositiveIntegerField(default=0, db_index=True, verbose_name="购买数量")
     spec = models.TextField(default="", verbose_name="规格")
+    checked = models.SmallIntegerField(default=1, db_index=True, verbose_name="结算勾选（0否，1是）；养老小程序购物车扩展字段")
     add_time = models.PositiveIntegerField(default=0, verbose_name="添加时间")
     upd_time = models.PositiveIntegerField(default=0, verbose_name="更新时间")
 

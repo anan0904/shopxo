@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "apps.cart",
     "apps.order",
     "apps.user",
+    "apps.care",
     "apps.adminpanel",
     "apps.design",
     "apps.plugins",

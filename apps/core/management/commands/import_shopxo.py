@@ -18,7 +18,7 @@ from django.apps import apps
 from django.conf import settings
 from django.core.management.base import BaseCommand
 
-DEFAULT_SQL = Path(settings.BASE_DIR) / "legacy" / "config" / "shopxo.sql"
+DEFAULT_SQL = Path(settings.BASE_DIR) / "reference" / "shopxo.sql"
 
 
 def split_statements(sql: str) -> list[str]:

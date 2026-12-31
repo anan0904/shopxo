@@ -9,6 +9,7 @@ from django.urls import path, re_path
 
 from apps.adminpanel import views as admin_views
 from apps.api import views as api_views
+from apps.care import api as care_api
 from apps.cart import views as cart_views
 from apps.core import views as core_views
 from apps.design import views as design_views
@@ -169,6 +170,31 @@ urlpatterns = [
     path("api/user/address/save/", api_views.user_address_save, name="api_user_address_save"),
     path("api/user/address/delete/", api_views.user_address_delete, name="api_user_address_delete"),
     path("api/index/", api_views.index, name="api_index"),
+
+    # ---------------------------------------------------------------- 养老小程序适配接口（care 业务域，契约对齐 djangosite/xsapi）
+    path("api/care/auth/guest", care_api.auth_guest, name="care_auth_guest"),
+    path("api/care/auth/login", care_api.auth_login, name="care_auth_login"),
+    path("api/care/auth/me", care_api.auth_me, name="care_auth_me"),
+    path("api/care/auth/logout", care_api.auth_logout, name="care_auth_logout"),
+    path("api/care/catalog/categories", care_api.catalog_categories, name="care_catalog_categories"),
+    path("api/care/catalog/banners", care_api.catalog_banners, name="care_catalog_banners"),
+    path("api/care/catalog/products", care_api.catalog_products, name="care_catalog_products"),
+    path("api/care/catalog/products/<str:product_id>", care_api.catalog_product_detail, name="care_catalog_product_detail"),
+    path("api/care/catalog/service-points", care_api.catalog_service_points, name="care_catalog_service_points"),
+    path("api/care/catalog/meta", care_api.catalog_meta, name="care_catalog_meta"),
+    path("api/care/cart", care_api.cart_get, name="care_cart_get"),
+    path("api/care/cart/items", care_api.cart_items_post, name="care_cart_items_post"),
+    path("api/care/cart/items/<str:product_id>", care_api.cart_items_update, name="care_cart_items_update"),
+    path("api/care/cart/checked", care_api.cart_checked, name="care_cart_checked"),
+    path("api/care/orders", care_api.orders_view, name="care_orders"),
+    path("api/care/orders/<str:order_id>", care_api.order_detail, name="care_order_detail"),
+    path("api/care/orders/<str:order_id>/<str:action>", care_api.order_action, name="care_order_action"),
+    path("api/care/user/profile", care_api.user_profile, name="care_user_profile"),
+    path("api/care/user/favorites", care_api.user_favorites, name="care_user_favorites"),
+    path("api/care/user/history", care_api.user_history, name="care_user_history"),
+    path("api/care/user/search-history", care_api.user_search_history, name="care_user_search_history"),
+    path("api/care/user/address", care_api.user_address, name="care_user_address"),
+    path("api/care/feedback", care_api.feedback_view, name="care_feedback"),
 ]
 
 handler404 = "apps.core.views.page_not_found"
