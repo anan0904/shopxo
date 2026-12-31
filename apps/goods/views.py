@@ -99,11 +99,12 @@ def detail(request, goods_id):
     lang = i18n_service.current(request)
     goods.title = i18n_service.business(lang, "goods", goods.id, "title", goods.title)
     goods.simple_desc = i18n_service.business(lang, "goods", goods.id, "simple_desc", goods.simple_desc)
-    # 访问统计（原系统 GoodsBrowse 记录浏览）
-    GoodsBrowse.objects.create(goods_id=goods.id, user_id=getattr(request, "shop_user", None).id if getattr(request, "shop_user", None) else 0,
-                               access_count=1, add_time=now_ts(), upd_time=now_ts())
-    goods.access_count = goods.access_count + 1
-    goods.save(update_fields=["access_count"])
+    # 访问统计：仅登录用户写入浏览记录与访问量，避免匿名流量放大数据库写
+    if getattr(request, "shop_user", None):
+        GoodsBrowse.objects.create(goods_id=goods.id, user_id=request.shop_user.id,
+                                   access_count=1, add_time=now_ts(), upd_time=now_ts())
+        goods.access_count = goods.access_count + 1
+        goods.save(update_fields=["access_count"])
 
     is_favor = 0
     if getattr(request, "shop_user", None):

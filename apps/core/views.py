@@ -75,7 +75,9 @@ def article_detail(request, article_id):
     article = Article.objects.filter(id=int(article_id), is_enable=1).first()
     if not article:
         return page_not_found(request, None)
-    Article.objects.filter(id=article.id).update(access_count=article.access_count + 1)
+    # 访问量仅对登录用户累加，避免匿名流量放大数据库写
+    if getattr(request, "shop_user", None):
+        Article.objects.filter(id=article.id).update(access_count=article.access_count + 1)
     return render(request, "article_detail.html", {
         "article": article,
         "cover": attachment_url(article.cover),

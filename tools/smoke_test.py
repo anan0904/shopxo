@@ -23,7 +23,7 @@ django.setup()
 
 from django.test.utils import setup_test_environment  # noqa: E402
 
-from apps.goods.models import Goods, GoodsSpecBase  # noqa: E402
+from apps.goods.models import Goods, GoodsBrowse, GoodsSpecBase  # noqa: E402
 from apps.order.models import (  # noqa: E402
     Order,
     OrderAftersale,
@@ -98,6 +98,20 @@ def main() -> int:
     check("分类页可访问", client.get("/category/").status_code == 200)
     check("搜索页可访问", client.get(f"/search/?keyword={goods.title[:4]}").status_code == 200)
     check("商品详情可访问", client.get(f"/goods/{goods.id}/").status_code == 200)
+    anon_browse = Client()
+    browse_before = GoodsBrowse.objects.filter(goods_id=goods.id).count()
+    anon_browse.get(f"/goods/{goods.id}/")
+    check("匿名浏览商品不写浏览记录",
+          GoodsBrowse.objects.filter(goods_id=goods.id).count() == browse_before)
+    from apps.core.models import Article
+
+    article_row = Article.objects.filter(is_enable=1).first()
+    if article_row:
+        article_views_before = article_row.access_count
+        anon_browse.get(f"/article/{article_row.id}/")
+        article_row.refresh_from_db()
+        check("匿名浏览文章不累加访问量", article_row.access_count == article_views_before,
+              f"{article_views_before} -> {article_row.access_count}")
     from apps.core.models import Region
 
     check("地区数据完整（导入未丢行）", Region.objects.count() >= 3000, f"{Region.objects.count()} 行")
@@ -126,6 +140,10 @@ def main() -> int:
     })
     check("登录跳转成功", resp.status_code == 302)
     check("用户中心可访问", client.get("/user/").status_code == 200)
+    browse_before = GoodsBrowse.objects.filter(goods_id=goods.id).count()
+    client.get(f"/goods/{goods.id}/")
+    check("登录用户浏览写入浏览记录",
+          GoodsBrowse.objects.filter(goods_id=goods.id).count() == browse_before + 1)
 
     from services import user as user_service
 
