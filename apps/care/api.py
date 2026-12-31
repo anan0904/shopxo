@@ -32,6 +32,7 @@ from apps.goods.models import Brand, Goods, GoodsBrowse, GoodsCategory, GoodsCat
 from apps.core.models import Express
 from apps.order.models import Order, OrderAddress, OrderDetail, OrderExpress, Payment
 from apps.user.models import SearchHistory, User, UserAddress
+from services import config as config_service
 from services import order as order_service
 from services.common import now_ts
 
@@ -83,13 +84,21 @@ class ApiError(Exception):
         self.detail = detail
 
 
+def _site_guard():
+    """后台「站点设置」落地：home_site_web_state=0 时整站不可用，关闭原因透出给前端。"""
+    if config_service.get_int("home_site_web_state", 1) == 0:
+        reason = config_service.get("home_site_close_reason", "")
+        raise ApiError(503, ("站点已关闭：" + reason) if reason else "站点已关闭，请稍后再试")
+
+
 def api_view(view):
-    """统一装饰器：豁免 CSRF，并把 ApiError 转成 {"detail": ...} JSON 响应。"""
+    """统一装饰器：豁免 CSRF，把 ApiError 转成 {"detail": ...} JSON 响应，并执行站点开关守卫。"""
 
     @functools.wraps(view)
     @csrf_exempt
     def wrapper(request, *args, **kwargs):
         try:
+            _site_guard()
             return view(request, *args, **kwargs)
         except ApiError as exc:
             return JsonResponse({"detail": exc.detail}, status=exc.status)
@@ -652,6 +661,10 @@ def catalog_meta(request: HttpRequest):
         "staffList": [{"id": s.key, "name": s.name, "desc": s.description, "short": s.short} for s in Staff.objects.order_by("sort", "id")],
         "hotKeywords": [h.word for h in HotKeyword.objects.order_by("sort", "id")],
         "cartMaxQty": CART_MAX_QTY,
+        "siteName": config_service.get("home_site_name", ""),
+        "shopNotice": config_service.get("common_shop_notice", ""),
+        "shopTel": config_service.get("common_shop_tel", ""),
+        "aftersaleDays": config_service.get_int("common_aftersale_time", 0),
     })
 
 
@@ -854,7 +867,19 @@ def orders_view(request: HttpRequest):
     qs = qs.order_by("-add_time", "-id")
     total = qs.count()
     rows = qs[(page - 1) * size: (page - 1) * size + size]
+    for o in rows:
+        _auto_close_unpaid(o)
     return JsonResponse({"total": total, "list": [order_dict(o) for o in rows], "page": page, "size": size})
+
+
+def _auto_close_unpaid(order: Order) -> None:
+    """站点设置 common_order_auto_close_time 落地：未支付超时订单自动关闭（0 不启用）。"""
+    minutes = config_service.get_int("common_order_auto_close_time", 0)
+    if minutes > 0 and order.status in (0, 1) and order.pay_status == 0:
+        if now_ts() - order.add_time > minutes * 60:
+            order.status = 5
+            order.cancel_time = now_ts()
+            order.save()
 
 
 def _restore_slot(order: Order) -> None:
@@ -874,6 +899,7 @@ def order_detail(request: HttpRequest, order_id: str):
     order = Order.objects.filter(id=int(order_id) if order_id.isdigit() else 0, user_id=user.id, user_is_delete_time=0).first()
     if order is None:
         raise ApiError(404, "订单不存在")
+    _auto_close_unpaid(order)
     return JsonResponse({"order": order_dict(order)})
 
 
@@ -893,6 +919,13 @@ def order_action(request: HttpRequest, order_id: str, action: str):
     order = Order.objects.filter(id=int(order_id) if order_id.isdigit() else 0, user_id=user.id, user_is_delete_time=0).first()
     if order is None:
         raise ApiError(404, "订单不存在")
+    _auto_close_unpaid(order)
+
+    # 售后申请时限（站点设置 common_aftersale_time，0 不限）落地
+    if action == "refund":
+        days = config_service.get_int("common_aftersale_time", 0)
+        if days > 0 and order.pay_time and now_ts() - order.pay_time > days * 86400:
+            raise ApiError(400, f"已超出售后申请时限（支付后 {days} 天内）")
 
     # 再来一次：把订单商品重新加回购物车（不参与状态机）
     if action == "reorder":

@@ -17,6 +17,15 @@ Page({
     }
     this.productId = id;
 
+    // 站点设置 home_site_name 落地：分享标题兜底使用站点名称
+    const app = getApp();
+    store.meta().then((res) => {
+      if (res.siteName) {
+        app.globalData.siteName = res.siteName;
+        this.siteName = res.siteName;
+      }
+    }).catch(function () {});
+
     store.productDetail(id).then((res) => {
       const product = res.product;
       this.setData({ product: product });
@@ -99,7 +108,7 @@ Page({
   onShareAppMessage() {
     const product = this.data.product;
     return {
-      title: product ? (product.seoTitle || product.name) : '阳光孝守',
+      title: product ? (product.seoTitle || product.name || this.siteName || '阳光孝守') : (this.siteName || '阳光孝守'),
       path: '/pages/detail/detail?id=' + (product ? product.id : '')
     };
   }

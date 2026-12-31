@@ -7,6 +7,8 @@ Page({
     statusBarHeight: 20,
     navHeight: 44,
     locationName: '选择服务点',
+    siteName: '阳光孝守',
+    shopNotice: '',
     banners: [],
     categories: [],
     recommend: [],
@@ -20,9 +22,17 @@ Page({
     } catch (e) {
       // 忽略，使用默认值
     }
+    this.loadMeta();
     this.loadBanners();
     this.loadCategories();
     this.loadRecommend();
+  },
+
+  /** 站点设置落地：站点名称/商城公告来自后台「站点设置」 */
+  loadMeta() {
+    store.meta().then((res) => {
+      this.setData({ siteName: res.siteName || this.data.siteName, shopNotice: res.shopNotice || '' });
+    }).catch(function () {});
   },
 
   onShow() {

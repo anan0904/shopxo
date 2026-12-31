@@ -24,7 +24,9 @@ Page({
     ],
     activeTab: 'all',
     orders: [],
-    empty: true
+    empty: true,
+    shopTel: '',
+    aftersaleDays: 0
   },
 
   onLoad(options) {
@@ -32,6 +34,10 @@ Page({
       const valid = this.data.tabs.some(function (t) { return t.key === options.status; });
       if (valid) this.setData({ activeTab: options.status });
     }
+    // 站点设置落地：客服电话/售后时限来自后台「站点设置」
+    store.meta().then((res) => {
+      this.setData({ shopTel: res.shopTel || '', aftersaleDays: res.aftersaleDays || 0 });
+    }).catch(function () {});
   },
 
   onShow() {
@@ -83,13 +89,18 @@ Page({
     else if (act === 'pay') this.payOrder(order);
     else if (act === 'remind') wx.showToast({ title: '已提醒商家尽快发货', icon: 'none' });
     else if (act === 'contact') {
-      wx.makePhoneCall({ phoneNumber: order.contactPhone || '13800001234', fail: function () {} });
+      // 客服电话来自后台「站点设置」common_shop_tel
+      wx.makePhoneCall({ phoneNumber: this.data.shopTel || order.contactPhone || '13800001234', fail: function () {} });
     } else if (act === 'finish') {
       this.confirmAndRun(order, '确认服务完成', '服务人员已完成上门，是否确认？', 'finishOrder', '');
     } else if (act === 'receive') {
       this.confirmAndRun(order, '确认收货', '是否确认已收到商品？', 'receiveOrder', '');
     } else if (act === 'comment') this.commentOrder(order);
-    else if (act === 'refund') this.confirmAndRun(order, '申请售后', '提交后客服将在 1 个工作日内与您联系。', 'refundOrder', '退款申请已提交');
+    else if (act === 'refund') {
+      // 售后时限来自后台「站点设置」common_aftersale_time，前端透出提示
+      const daysNote = this.data.aftersaleDays ? '（售后申请时限：支付后 ' + this.data.aftersaleDays + ' 天内）' : '';
+      this.confirmAndRun(order, '申请售后', '提交后客服将在 1 个工作日内与您联系。' + daysNote, 'refundOrder', '退款申请已提交');
+    }
     else if (act === 'again') this.reorder(order);
   },
 

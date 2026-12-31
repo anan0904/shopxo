@@ -424,3 +424,6 @@
   color: #AC8A5E;
   font-weight: 700;
 }
+
+.notice-bar { background: #FFF7E6; padding: 12rpx 24rpx; margin: 0 0 8rpx; border-radius: 8rpx; }
+.notice-text { font-size: 22rpx; color: #C2453D; line-height: 32rpx; }
