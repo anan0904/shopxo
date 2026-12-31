@@ -99,10 +99,6 @@ def detail(request, goods_id):
     lang = i18n_service.current(request)
     goods.title = i18n_service.business(lang, "goods", goods.id, "title", goods.title)
     goods.simple_desc = i18n_service.business(lang, "goods", goods.id, "simple_desc", goods.simple_desc)
-    # 富文本输出前白名单清洗，阻断 script / on* 事件注入
-    from services import richtext as richtext_service
-
-    goods.content_web = richtext_service.clean(goods.content_web)
     # 访问统计：仅登录用户写入浏览记录与访问量，避免匿名流量放大数据库写
     if getattr(request, "shop_user", None):
         GoodsBrowse.objects.create(goods_id=goods.id, user_id=request.shop_user.id,
