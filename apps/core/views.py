@@ -78,6 +78,10 @@ def article_detail(request, article_id):
     # 访问量仅对登录用户累加，避免匿名流量放大数据库写
     if getattr(request, "shop_user", None):
         Article.objects.filter(id=article.id).update(access_count=article.access_count + 1)
+    # 富文本输出前白名单清洗，阻断 script / on* 事件注入
+    from services import richtext as richtext_service
+
+    article.content = richtext_service.clean(article.content)
     return render(request, "article_detail.html", {
         "article": article,
         "cover": attachment_url(article.cover),

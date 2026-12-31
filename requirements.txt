@@ -1,6 +1,8 @@
 Django>=5.2,<7.0
 # 支付宝 / 微信支付渠道签名与回调解密（未安装时自动回退模拟支付）
 cryptography>=42.0
+# 富文本白名单清洗（商品详情、文章正文输出前）
+bleach>=6.3.0
 # 微信 Native 支付二维码生成（qrcode 输出 PNG 依赖 Pillow）
 qrcode>=7.4
 Pillow>=10.0

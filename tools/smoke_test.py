@@ -133,6 +133,37 @@ def main() -> int:
     lang_client.get("/lang/zh-CN/?next=/")
     check("切回默认语言", "首页" in lang_client.get("/").content.decode())
 
+    print("\n== 1.2 富文本清洗 ==")
+    from services import richtext as richtext_service
+    from services.common import now_ts
+
+    xss_content = ('<p>正常内容</p><script>alert("xss")</script>'
+                   '<img src="https://example.com/ok.png" onerror="alert(1)">')
+    xss_goods = Goods.objects.create(
+        title="富文本清洗测试商品", price="1.00", inventory=10, is_shelves=1, is_delete_time=0,
+        content_web=xss_content, add_time=now_ts(), upd_time=now_ts(),
+    )
+    html = client.get(f"/goods/{xss_goods.id}/").content.decode()
+    check("商品详情阻断 script/on* 注入",
+          'alert("xss")' not in html and 'onerror="alert(1)"' not in html)
+    check("商品详情保留图片链接", "https://example.com/ok.png" in html and "<img" in html)
+    check("清洗函数保留安全标签",
+          richtext_service.clean('<p>ok</p><img src="https://a/b.png">')
+          == '<p>ok</p><img src="https://a/b.png">')
+    xss_goods.delete()
+
+    xss_article = Article.objects.create(
+        title="富文本清洗测试文章",
+        content='<p>正文</p><script>alert("xss")</script>'
+                '<img src="https://example.com/a.png" onerror="alert(1)">',
+        is_enable=1, add_time=now_ts(), upd_time=now_ts(),
+    )
+    html = client.get(f"/article/{xss_article.id}/").content.decode()
+    check("文章详情阻断脚本注入",
+          'alert("xss")' not in html and 'onerror="alert(1)"' not in html)
+    check("文章详情保留图片", "https://example.com/a.png" in html)
+    xss_article.delete()
+
     print("\n== 2. 用户登录 ==")
     client.get("/user/login/")
     resp = client.post("/user/login/", {
