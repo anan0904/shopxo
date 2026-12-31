@@ -1,0 +1,30 @@
+<view class="login-page">
+  <view class="login-brand">
+    <image class="login-logo" src="/assets/common/logo.png" mode="aspectFit" />
+    <text class="login-name">阳光孝守</text>
+    <text class="login-tag">社区居家养老服务平台</text>
+  </view>
+
+  <view class="login-perm">
+    <text class="perm-title">申请获取以下权限</text>
+    <text class="perm-desc">获得你的公开信息（昵称、头像、地区等）</text>
+  </view>
+
+  <view class="login-perm">
+    <text class="perm-title">绑定手机号</text>
+    <input class="login-input" type="number" maxlength="11" value="{{phone}}" bindinput="onPhone" placeholder="请输入 11 位手机号" />
+  </view>
+
+  <button class="login-btn" bindtap="onAuth">确认登录</button>
+
+  <view class="login-agree" bindtap="toggleAgree">
+    <view class="agree-box {{agreed ? 'checked' : ''}}">
+      <text wx:if="{{agreed}}">✓</text>
+    </view>
+    <view class="agree-text">
+      同意<text class="agree-link" catchtap="openDoc" data-type="privacy">《隐私政策》</text>和<text class="agree-link" catchtap="openDoc" data-type="terms">《用户服务协议》</text>
+    </view>
+  </view>
+
+  <text class="login-tip">登录后可使用预约、订单、收藏等完整服务</text>
+</view>

@@ -1,0 +1,91 @@
+.search-page {
+  min-height: 100vh;
+  background: #F7F4EF;
+  padding: 24rpx;
+}
+
+.search-bar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 24rpx;
+}
+
+.search-input-wrap {
+  flex: 1;
+  height: 76rpx;
+  background: #ffffff;
+  border-radius: 38rpx;
+  padding: 0 24rpx;
+  display: flex;
+  align-items: center;
+  box-shadow: 0 4rpx 14rpx rgba(40, 50, 70, 0.05);
+}
+
+.search-icon {
+  width: 32rpx;
+  height: 32rpx;
+  flex-shrink: 0;
+}
+
+.search-input {
+  margin-left: 14rpx;
+  flex: 1;
+  font-size: 26rpx;
+  color: #2B2F38;
+}
+
+.search-btn {
+  margin-left: 18rpx;
+  height: 76rpx;
+  line-height: 76rpx;
+  padding: 0 32rpx;
+  border-radius: 38rpx;
+  background: linear-gradient(90deg, #B9764C, #C2453D);
+  color: #ffffff;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.section {
+  background: #ffffff;
+  border-radius: 24rpx;
+  padding: 24rpx 26rpx 26rpx;
+  margin-bottom: 20rpx;
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18rpx;
+}
+
+.section-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #2B2F38;
+}
+
+.section-more {
+  font-size: 22rpx;
+  color: #9AA1AD;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.chip {
+  background: #F3F5F9;
+  color: #4A4F5A;
+  font-size: 24rpx;
+  padding: 12rpx 24rpx;
+  border-radius: 32rpx;
+  margin: 0 16rpx 16rpx 0;
+}
+
+.chip.hot {
+  background: #F5E9D8;
+  color: #A67C4A;
+}

@@ -1,0 +1,74 @@
+<view class="orders-page">
+  <scroll-view class="tabs-scroll" scroll-x>
+    <view class="tabs">
+      <view class="tab-item {{activeTab === item.key ? 'active' : ''}}" wx:for="{{tabs}}" wx:key="key" bindtap="switchTab" data-key="{{item.key}}">
+        <text class="tab-text">{{item.label}}</text>
+        <view class="tab-line" wx:if="{{activeTab === item.key}}"></view>
+      </view>
+    </view>
+  </scroll-view>
+
+  <block wx:if="{{!empty}}">
+    <view class="order-list">
+      <view class="order-card card" wx:for="{{orders}}" wx:key="id">
+        <view class="order-head">
+          <text class="order-no">订单号 {{item.id}}</text>
+          <text class="order-status {{item.status}}">{{item.statusText}}</text>
+        </view>
+
+        <view class="order-items">
+          <view class="order-item" wx:for="{{item.items}}" wx:for-item="goods" wx:key="productId">
+            <image class="oi-img" src="{{goods.image}}" mode="aspectFill" />
+            <view class="oi-info">
+              <text class="oi-name">{{goods.name}}</text>
+              <text class="oi-meta">¥{{goods.price}} × {{goods.qty}}</text>
+            </view>
+            <text class="oi-price">¥{{goods.lineTotal}}</text>
+          </view>
+        </view>
+
+        <view class="order-extra" wx:if="{{item.kind === 'service'}}">
+          <view class="oe-row" wx:if="{{item.date}}">
+            <text class="oe-label">预约时间：</text>
+            <text>{{item.date}} {{item.timeSlot}}</text>
+          </view>
+          <view class="oe-row" wx:if="{{item.staffName}}">
+            <text class="oe-label">服务人员：</text>
+            <text>{{item.staffName}}</text>
+          </view>
+        </view>
+
+        <view class="order-extra" wx:if="{{item.address}}">
+          <view class="oe-row">
+            <text class="oe-label">地址：</text>
+            <text>{{item.address}}</text>
+          </view>
+        </view>
+
+        <view class="order-foot">
+          <view class="order-total">
+            <text class="ot-num">共 {{item.totalQty}} 件</text>
+            <text class="ot-sep">合计</text>
+            <text class="ot-price">¥{{item.total}}</text>
+          </view>
+          <view class="order-actions">
+            <view class="order-act {{act.primary ? 'primary' : ''}}" wx:for="{{item.actions}}" wx:for-item="act" wx:key="key" catchtap="onAction" data-id="{{item.id}}" data-act="{{act.key}}">
+              {{act.label}}
+            </view>
+          </view>
+        </view>
+        <text class="order-time">{{item.createdAt}}</text>
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="empty">
+      <image class="empty-img" src="/assets/common/empty-cart.png" mode="aspectFit" />
+      <text class="empty-text">暂无相关订单</text>
+      <view class="empty-btn" bindtap="goShopping">去逛逛</view>
+    </view>
+  </block>
+
+  <view class="safe-bottom"></view>
+</view>

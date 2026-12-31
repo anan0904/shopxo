@@ -1,0 +1,80 @@
+<view class="cart-page {{items.length ? 'has-bar' : ''}}">
+  <block wx:if="{{items.length}}">
+    <view class="cart-tip">共 {{totalQty}} 件商品</view>
+    <view class="cart-list">
+      <view class="cart-item card" wx:for="{{items}}" wx:key="id">
+        <view class="check-box {{item.checked ? 'checked' : ''}}" bindtap="toggleCheck" data-id="{{item.id}}">
+          <text wx:if="{{item.checked}}">✓</text>
+        </view>
+        <image class="ci-img" src="{{item.image}}" mode="aspectFill" bindtap="goDetail" data-id="{{item.id}}" />
+        <view class="ci-info">
+          <text class="ci-name">{{item.name}}</text>
+          <text class="ci-meta">{{item.type === 'service' ? '上门服务' : '实物商品'}} · 按{{item.unit}}计</text>
+          <view class="ci-bottom">
+            <view class="price">
+              <text class="sym">¥</text>
+              <text class="num">{{item.price}}</text>
+            </view>
+            <view class="stepper">
+              <view class="step-btn" bindtap="minus" data-id="{{item.id}}">−</view>
+              <text class="step-num">{{item.qty}}</text>
+              <view class="step-btn" bindtap="plus" data-id="{{item.id}}">＋</view>
+            </view>
+          </view>
+        </view>
+        <text class="ci-remove" bindtap="remove" data-id="{{item.id}}">移除</text>
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="empty">
+      <image class="empty-img" src="/assets/common/empty-cart.png" mode="aspectFit" />
+      <text class="empty-text">购物车空空如也，请先去添加商品吧</text>
+      <view class="empty-btn" bindtap="goShopping">去逛逛</view>
+    </view>
+  </block>
+
+  <view class="section-head">
+    <text class="section-dot">·</text>
+    <text class="section-title">猜你喜欢</text>
+    <text class="section-dot">·</text>
+  </view>
+
+  <view class="rec-grid">
+    <view class="goods-card" wx:for="{{recommend}}" wx:key="id" bindtap="goDetail" data-id="{{item.id}}">
+      <image class="goods-img" src="{{item.image}}" mode="aspectFill" />
+      <view class="goods-body">
+        <view class="tag-row">
+          <text class="tag-self">自营</text>
+          <text class="tag-type">{{item.type === 'service' ? '上门服务' : '实物商品'}}</text>
+        </view>
+        <text class="goods-name">{{item.name}}</text>
+        <view class="goods-price-row">
+          <view class="price">
+            <text class="price-symbol">¥</text>
+            <text class="price-num">{{item.price}}</text>
+          </view>
+          <text class="goods-sales">{{item.sales}}人已购买</text>
+        </view>
+        <text class="goods-foot">官方自营</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="safe-bottom"></view>
+
+  <view class="cart-bar" wx:if="{{items.length}}">
+    <view class="bar-check" bindtap="toggleAll">
+      <view class="check-box {{allChecked ? 'checked' : ''}}">
+        <text wx:if="{{allChecked}}">✓</text>
+      </view>
+      <text class="bar-check-text">全选</text>
+    </view>
+    <view class="bar-total">
+      <text class="bar-total-label">合计</text>
+      <text class="bar-total-price">¥{{totalPrice}}</text>
+    </view>
+    <view class="bar-btn {{checkedQty ? '' : 'disabled'}}" bindtap="checkout">去结算({{checkedQty}})</view>
+  </view>
+</view>

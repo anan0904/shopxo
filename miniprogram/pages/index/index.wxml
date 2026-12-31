@@ -1,0 +1,109 @@
+<view class="page">
+  <view class="hero" style="padding-top: {{statusBarHeight}}px;">
+    <view class="hero-nav" style="height: {{navHeight}}px;">
+      <text class="hero-brand">阳光孝守</text>
+    </view>
+    <view class="loc-row" bindtap="chooseLocation">
+      <image class="loc-icon" src="/assets/icons/pin-white.png" mode="aspectFit" />
+      <text class="loc-name">{{locationName}}</text>
+      <image class="loc-arrow" src="/assets/icons/arrow-down-white.png" mode="aspectFit" />
+    </view>
+    <view class="search-box" bindtap="goSearch">
+      <image class="search-icon" src="/assets/icons/search-gray.png" mode="aspectFit" />
+      <text class="search-text">输入关键字搜索商品</text>
+    </view>
+  </view>
+
+  <view class="banner-wrap">
+    <swiper class="banner" autoplay circular interval="4200" duration="400" indicator-dots indicator-color="rgba(255,255,255,0.45)" indicator-active-color="#ffffff">
+      <swiper-item wx:for="{{banners}}" wx:key="id">
+        <view class="banner-item" bindtap="onBannerTap" data-id="{{item.id}}">
+          <image class="banner-img" src="{{item.img}}" mode="aspectFill" />
+          <view class="banner-copy">
+            <text class="banner-title">{{item.title}}</text>
+            <text class="banner-sub">{{item.sub}}</text>
+          </view>
+        </view>
+      </swiper-item>
+    </swiper>
+  </view>
+
+  <view class="grid card">
+    <view class="grid-item" wx:for="{{categories}}" wx:key="id" bindtap="goCategory" data-id="{{item.id}}">
+      <image class="grid-icon" src="{{item.icon}}" mode="aspectFit" />
+      <text class="grid-name">{{item.name}}</text>
+    </view>
+  </view>
+
+  <view class="coupon" bindtap="claimCoupon">
+    <view class="coupon-main">
+      <view class="coupon-titlerow">
+        <text class="coupon-title">领取养老消费券</text>
+        <text class="coupon-badge">限时</text>
+      </view>
+      <text class="coupon-desc">居家照护 · 陪诊陪护服务可用</text>
+      <view class="coupon-btn">立即领取</view>
+    </view>
+    <view class="coupon-side">
+      <text class="coupon-amount">¥800</text>
+      <text class="coupon-note">补贴优惠</text>
+    </view>
+  </view>
+
+  <view class="feature-row">
+    <view class="feature feature-big" bindtap="goFeature" data-target="video">
+      <text class="feature-title">视频问诊</text>
+      <text class="feature-desc">足不出户问医生</text>
+      <image class="feature-img big" src="/assets/features/feature-video.png" mode="aspectFit" />
+    </view>
+    <view class="feature-col">
+      <view class="feature feature-small pink" bindtap="goFeature" data-target="health">
+        <view class="feature-copy">
+          <text class="feature-title">健康管理</text>
+          <text class="feature-desc">关爱常伴，幸福晚年</text>
+        </view>
+        <image class="feature-img small" src="/assets/features/feature-health.png" mode="aspectFit" />
+      </view>
+      <view class="feature feature-small blue" bindtap="goFeature" data-target="mall">
+        <view class="feature-copy">
+          <text class="feature-title">商城热卖</text>
+          <text class="feature-desc">热销推荐，品质之选</text>
+        </view>
+        <image class="feature-img small" src="/assets/features/feature-mall.png" mode="aspectFit" />
+      </view>
+    </view>
+  </view>
+
+  <view class="section-head">
+    <text class="section-dot">·</text>
+    <text class="section-title">为你推荐</text>
+    <text class="section-dot">·</text>
+  </view>
+
+  <view class="rec-grid">
+    <view class="goods-card" wx:for="{{recommend}}" wx:key="id" bindtap="goDetail" data-id="{{item.id}}">
+      <image class="goods-img" src="{{item.image}}" mode="aspectFill" />
+      <view class="goods-body">
+        <view class="tag-row">
+          <text class="tag-self">自营</text>
+          <text class="tag-type">{{item.type === 'service' ? '上门服务' : '实物商品'}}</text>
+        </view>
+        <text class="goods-name">{{item.name}}</text>
+        <view class="goods-price-row">
+          <view class="price">
+            <text class="price-symbol">¥</text>
+            <text class="price-num">{{item.price}}</text>
+          </view>
+          <text class="goods-sales">{{item.sales}}人已购买</text>
+        </view>
+        <text class="goods-foot">官方自营</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="safe-bottom"></view>
+
+  <view class="back-top" wx:if="{{showBackTop}}" bindtap="backTop">
+    <text class="back-top-arrow">↑</text>
+  </view>
+</view>

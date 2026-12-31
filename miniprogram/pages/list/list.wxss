@@ -1,0 +1,155 @@
+.list-page {
+  min-height: 100vh;
+  background: #F7F4EF;
+}
+
+.sort-bar {
+  display: flex;
+  background: #ffffff;
+  border-bottom: 1rpx solid #F0F1F5;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.sort-item {
+  flex: 1;
+  text-align: center;
+  padding: 22rpx 0;
+  font-size: 26rpx;
+  color: #5A606C;
+}
+
+.sort-item.active {
+  color: #C2453D;
+  font-weight: 700;
+  position: relative;
+}
+
+.sort-item.active::after {
+  content: '';
+  position: absolute;
+  bottom: 6rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 30rpx;
+  height: 4rpx;
+  border-radius: 2rpx;
+  background: #C2453D;
+}
+
+.list-items {
+  padding: 20rpx 24rpx 20rpx;
+}
+
+.list-card {
+  display: flex;
+  padding: 20rpx;
+  margin-bottom: 16rpx;
+}
+
+.list-img {
+  width: 176rpx;
+  height: 176rpx;
+  border-radius: 18rpx;
+  background: #f2f4f8;
+  flex-shrink: 0;
+}
+
+.list-info {
+  flex: 1;
+  min-width: 0;
+  padding-left: 22rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.list-name {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2B2F38;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.list-tags {
+  margin-top: 10rpx;
+  display: flex;
+  align-items: center;
+}
+
+.tag-self {
+  font-size: 20rpx;
+  color: #ffffff;
+  background: #C2453D;
+  border-radius: 6rpx;
+  padding: 2rpx 10rpx;
+}
+
+.tag-type {
+  margin-left: 10rpx;
+  font-size: 20rpx;
+  color: #A67C4A;
+  background: #F5E9D8;
+  border-radius: 6rpx;
+  padding: 2rpx 10rpx;
+}
+
+.list-desc {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #8A909B;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.list-bottom {
+  margin-top: 10rpx;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.list-bottom .price {
+  font-size: 34rpx;
+}
+
+.list-bottom .sym {
+  font-size: 22rpx;
+}
+
+.list-sales {
+  font-size: 22rpx;
+  color: #B3B9C3;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 120rpx 0 40rpx;
+}
+
+.empty-img {
+  width: 380rpx;
+  height: 276rpx;
+}
+
+.empty-text {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  color: #9AA1AD;
+}
+
+.empty-btn {
+  margin-top: 28rpx;
+  padding: 14rpx 60rpx;
+  border-radius: 40rpx;
+  background: linear-gradient(90deg, #B9764C, #C2453D);
+  color: #ffffff;
+  font-size: 26rpx;
+}

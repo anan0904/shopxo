@@ -1,0 +1,73 @@
+<view class="detail-page" wx:if="{{product}}">
+  <image class="hero-img" src="{{product.image}}" mode="aspectFill" />
+
+  <view class="detail-main">
+    <view class="price-row">
+      <view class="price-big">
+        <text class="sym">¥</text>
+        <text class="num">{{product.price}}</text>
+        <text class="origin" wx:if="{{product.originalPrice}}">¥{{product.originalPrice}}</text>
+      </view>
+      <text class="sales-text">{{product.sales}}人已购买</text>
+    </view>
+    <text class="detail-name">{{product.name}}</text>
+    <view class="tag-row">
+      <text class="tag-self">自营</text>
+      <text class="tag-type">{{product.type === 'service' ? '上门服务' : '实物商品'}}</text>
+      <text class="tag-type" wx:if="{{product.type === 'service'}}">约{{product.duration}}</text>
+    </view>
+    <text class="detail-desc">{{product.short}}</text>
+  </view>
+
+  <view class="detail-card card" wx:if="{{product.type === 'service'}}">
+    <text class="dc-title">服务流程</text>
+    <view class="steps">
+      <view class="step" wx:for="{{product.flow}}" wx:key="*this">
+        <view class="step-num">{{index + 1}}</view>
+        <text class="step-text">{{item}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="detail-card card" wx:if="{{product.specs.length}}">
+    <text class="dc-title">规格选择</text>
+    <view class="spec-row">
+      <text class="spec-item">{{product.specs[0]}}</text>
+    </view>
+  </view>
+
+  <view class="detail-card card">
+    <text class="dc-title">{{product.type === 'service' ? '服务保障' : '商品保障'}}</text>
+    <view class="guarantee" wx:for="{{product.guarantees}}" wx:key="*this">
+      <text class="g-dot">✓</text>
+      <text class="g-text">{{item}}</text>
+    </view>
+  </view>
+
+  <view class="detail-card card">
+    <text class="dc-title">图文详情</text>
+    <text class="detail-rich">{{product.detail}}</text>
+    <image class="detail-img" src="{{product.image}}" mode="aspectFill" />
+  </view>
+
+  <view class="detail-bottom-space"></view>
+
+  <view class="detail-bar">
+    <view class="bar-icon" bindtap="toggleFav">
+      <text class="bar-star {{isFav ? 'active' : ''}}">★</text>
+      <text class="bar-label">{{isFav ? '已收藏' : '收藏'}}</text>
+    </view>
+    <view class="bar-icon" bindtap="goCart">
+      <view class="bar-cart">
+        <image class="bar-cart-img" src="/assets/tabbar/cart.png" mode="aspectFit" />
+        <text class="bar-badge" wx:if="{{cartCount}}">{{cartCount}}</text>
+      </view>
+      <text class="bar-label">购物车</text>
+    </view>
+    <view class="bar-actions">
+      <view class="btn-add" bindtap="addCart">加入购物车</view>
+      <view class="btn-buy" wx:if="{{product.type === 'service'}}" bindtap="goBooking">立即预约</view>
+      <view class="btn-buy" wx:else bindtap="buyNow">立即购买</view>
+    </view>
+  </view>
+</view>

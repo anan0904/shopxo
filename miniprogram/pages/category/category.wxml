@@ -1,0 +1,51 @@
+<view class="cat-page">
+  <view class="cat-header" style="padding-top: {{statusBarHeight}}px;">
+    <view class="cat-search" bindtap="goSearch">
+      <image class="cat-search-icon" src="/assets/icons/search-gray.png" mode="aspectFit" />
+      <text class="cat-search-text">输入关键字搜索商品</text>
+    </view>
+  </view>
+
+  <view class="cat-body">
+    <scroll-view class="cat-side" scroll-y>
+      <view
+        wx:for="{{categories}}"
+        wx:key="id"
+        class="side-item {{activeId === item.id ? 'active' : ''}}"
+        bindtap="selectCat"
+        data-id="{{item.id}}"
+      >
+        <view class="side-bar" wx:if="{{activeId === item.id}}"></view>
+        <text class="side-text">{{item.name}}</text>
+      </view>
+      <view class="side-bottom"></view>
+    </scroll-view>
+
+    <scroll-view class="cat-main" scroll-y>
+      <view class="cat-main-head">
+        <text class="cat-main-title">{{active.name}}</text>
+        <text class="cat-main-desc">{{active.desc}}</text>
+      </view>
+
+      <view class="sub-grid">
+        <view
+          class="sub-item"
+          wx:for="{{active.subs}}"
+          wx:key="id"
+          bindtap="goList"
+          data-name="{{item.name}}"
+          data-cat="{{active.id}}"
+        >
+          <image class="sub-icon" src="{{item.icon}}" mode="aspectFit" />
+          <text class="sub-name">{{item.name}}</text>
+        </view>
+      </view>
+
+      <view class="cat-promo">
+        <text class="cat-promo-title">阳光孝守 · 安心服务</text>
+        <text class="cat-promo-desc">服务人员实名认证，平台全程保障</text>
+      </view>
+      <view class="cat-main-bottom"></view>
+    </scroll-view>
+  </view>
+</view>

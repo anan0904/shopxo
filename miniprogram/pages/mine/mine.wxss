@@ -1,0 +1,245 @@
+.mine-page {
+  padding-bottom: 30rpx;
+}
+
+.mine-top {
+  background: linear-gradient(180deg, #F2EBE1 0%, #F7F4EF 100%);
+  padding-left: 28rpx;
+  padding-right: 28rpx;
+  padding-bottom: 18rpx;
+}
+
+.mine-nav {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mine-nav-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #2B2F38;
+}
+
+.profile {
+  display: flex;
+  align-items: center;
+  padding: 18rpx 0 22rpx;
+}
+
+.avatar {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 50%;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.profile-info {
+  flex: 1;
+  min-width: 0;
+  margin-left: 24rpx;
+}
+
+.profile-name {
+  display: block;
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #2B2F38;
+}
+
+.profile-sub {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #8A909B;
+}
+
+.profile-arrow {
+  width: 28rpx;
+  height: 28rpx;
+  flex-shrink: 0;
+}
+
+.asset {
+  margin: 0 24rpx 20rpx;
+  display: flex;
+  align-items: center;
+  padding: 28rpx 0;
+}
+
+.asset-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.asset-num {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #2B2F38;
+}
+
+.asset-label {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: #8A909B;
+}
+
+.asset-divider {
+  width: 2rpx;
+  height: 54rpx;
+  background: #EEF0F5;
+}
+
+.order-card {
+  margin: 0 24rpx 20rpx;
+  padding: 26rpx 24rpx 12rpx;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2B2F38;
+}
+
+.card-more {
+  display: flex;
+  align-items: center;
+}
+
+.more-text {
+  font-size: 24rpx;
+  color: #9AA1AD;
+}
+
+.more-arrow {
+  width: 24rpx;
+  height: 24rpx;
+  margin-left: 4rpx;
+}
+
+.order-grid {
+  display: flex;
+  margin-top: 22rpx;
+}
+
+.order-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 14rpx;
+}
+
+.order-icon {
+  width: 64rpx;
+  height: 64rpx;
+}
+
+.order-label {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #4A4F5A;
+}
+
+.point-card {
+  margin: 0 24rpx 20rpx;
+  display: flex;
+  align-items: center;
+  padding: 26rpx 24rpx;
+}
+
+.point-icon {
+  width: 64rpx;
+  height: 64rpx;
+  flex-shrink: 0;
+}
+
+.point-info {
+  flex: 1;
+  min-width: 0;
+  margin-left: 16rpx;
+}
+
+.point-name {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #2B2F38;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.point-row {
+  display: flex;
+  align-items: center;
+  margin-top: 8rpx;
+}
+
+.point-clock {
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
+}
+
+.point-hours {
+  margin-left: 8rpx;
+  font-size: 22rpx;
+  color: #8A909B;
+}
+
+.point-distance {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #A67C4A;
+}
+
+.point-arrow {
+  width: 28rpx;
+  height: 28rpx;
+  flex-shrink: 0;
+}
+
+.mine-grid {
+  margin: 0 24rpx 20rpx;
+  display: flex;
+  flex-wrap: wrap;
+  padding: 26rpx 10rpx 6rpx;
+}
+
+.mine-grid-item {
+  width: 25%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 24rpx;
+}
+
+.mine-grid-icon {
+  width: 72rpx;
+  height: 72rpx;
+}
+
+.mine-grid-label {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #4A4F5A;
+}
+
+.mine-footer {
+  text-align: center;
+  font-size: 21rpx;
+  color: #B9BFC9;
+  padding: 12rpx 0 6rpx;
+}

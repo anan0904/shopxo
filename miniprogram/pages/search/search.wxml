@@ -1,0 +1,34 @@
+<view class="search-page">
+  <view class="search-bar">
+    <view class="search-input-wrap">
+      <image class="search-icon" src="/assets/icons/search-gray.png" mode="aspectFit" />
+      <input class="search-input" focus placeholder="输入关键字搜索商品" value="{{keyword}}" bindinput="onInput" bindconfirm="onSearch" />
+    </view>
+    <view class="search-btn" bindtap="onSearch">搜索</view>
+  </view>
+
+  <view class="section" wx:if="{{history.length}}">
+    <view class="section-head">
+      <text class="section-title">搜索历史</text>
+      <view class="section-more" bindtap="clearHistory">
+        <text>清空</text>
+      </view>
+    </view>
+    <view class="chips">
+      <view class="chip" wx:for="{{history}}" wx:key="*this" bindtap="onHistory" data-keyword="{{item}}">
+        <text>{{item}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="section">
+    <view class="section-head">
+      <text class="section-title">热门搜索</text>
+    </view>
+    <view class="chips">
+      <view class="chip hot" wx:for="{{hotKeywords}}" wx:key="*this" bindtap="onHot" data-keyword="{{item}}">
+        <text>{{item}}</text>
+      </view>
+    </view>
+  </view>
+</view>

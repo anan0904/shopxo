@@ -1,0 +1,161 @@
+.cat-page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+}
+
+.cat-header {
+  flex-shrink: 0;
+  background: #ffffff;
+  padding-left: 24rpx;
+  padding-right: 24rpx;
+  padding-bottom: 18rpx;
+}
+
+.cat-search {
+  margin-top: 12rpx;
+  height: 72rpx;
+  border-radius: 36rpx;
+  background: #F3F5F9;
+  display: flex;
+  align-items: center;
+  padding: 0 24rpx;
+}
+
+.cat-search-icon {
+  width: 32rpx;
+  height: 32rpx;
+  flex-shrink: 0;
+}
+
+.cat-search-text {
+  margin-left: 12rpx;
+  font-size: 26rpx;
+  color: #A2A8B3;
+}
+
+.cat-body {
+  flex: 1;
+  height: 0;
+  display: flex;
+  border-top: 1rpx solid #F0F1F5;
+}
+
+.cat-side {
+  width: 190rpx;
+  height: 100%;
+  flex-shrink: 0;
+  background: #F7F4EF;
+}
+
+.side-item {
+  position: relative;
+  height: 104rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #4A4F5A;
+  font-size: 26rpx;
+}
+
+.side-item.active {
+  background: #ffffff;
+  color: #C2453D;
+  font-weight: 700;
+}
+
+.side-bar {
+  position: absolute;
+  left: 0;
+  top: 32rpx;
+  bottom: 32rpx;
+  width: 8rpx;
+  border-radius: 4rpx;
+  background: #C2453D;
+}
+
+.side-text {
+  padding: 0 8rpx;
+  text-align: center;
+}
+
+.side-bottom {
+  height: 60rpx;
+}
+
+.cat-main {
+  flex: 1;
+  height: 100%;
+  background: #ffffff;
+}
+
+.cat-main-head {
+  padding: 26rpx 28rpx 10rpx;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.cat-main-title {
+  font-size: 34rpx;
+  font-weight: 800;
+  color: #2B2F38;
+}
+
+.cat-main-desc {
+  margin-left: 16rpx;
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #A4AAB4;
+}
+
+.sub-grid {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 10rpx 16rpx 0;
+}
+
+.sub-item {
+  width: 33.33%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 22rpx 0;
+}
+
+.sub-icon {
+  width: 100rpx;
+  height: 100rpx;
+}
+
+.sub-name {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #3A3F4A;
+}
+
+.cat-promo {
+  margin: 16rpx 24rpx 0;
+  background: linear-gradient(120deg, #FFF4E8 0%, #FFE7CC 100%);
+  border-radius: 20rpx;
+  padding: 24rpx;
+}
+
+.cat-promo-title {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #8A4A00;
+}
+
+.cat-promo-desc {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #A36A2A;
+}
+
+.cat-main-bottom {
+  height: 40rpx;
+}

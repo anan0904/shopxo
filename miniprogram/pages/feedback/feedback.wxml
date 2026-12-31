@@ -1,0 +1,16 @@
+<view class="fb-page">
+  <view class="fb-block card">
+    <text class="fb-label">反馈内容</text>
+    <textarea class="fb-textarea" value="{{content}}" bindinput="onContent" placeholder="请描述您遇到的问题或建议，我们会认真改进" maxlength="300"></textarea>
+    <text class="fb-count">{{count}}/300</text>
+  </view>
+
+  <view class="fb-block card">
+    <text class="fb-label">联系方式（选填）</text>
+    <input class="fb-input" value="{{contact}}" bindinput="onContact" placeholder="手机号 / 邮箱，便于我们联系您" />
+  </view>
+
+  <view class="fb-tip">所有反馈仅用于改进服务，我们会妥善保护您的个人信息。</view>
+
+  <view class="fb-submit" bindtap="submit">提交反馈</view>
+</view>

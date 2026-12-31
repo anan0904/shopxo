@@ -1,0 +1,41 @@
+<view class="sp-page">
+  <view class="sp-map-wrap">
+    <map
+      class="sp-map"
+      latitude="{{mapLat}}"
+      longitude="{{mapLng}}"
+      scale="11"
+      markers="{{markers}}"
+      show-location
+    ></map>
+    <view class="sp-current">
+      <text class="sp-current-label">当前定位：</text>
+      <text class="sp-current-name">{{locationText}}</text>
+    </view>
+  </view>
+
+  <view class="sp-list">
+    <view class="sp-card card {{item.id === activeId ? 'active' : ''}}" wx:for="{{points}}" wx:key="id" bindtap="focusMap" data-id="{{item.id}}">
+      <view class="sp-head">
+        <text class="sp-name">{{item.name}}</text>
+        <text class="sp-dist">距您约 {{item.distanceText}}</text>
+      </view>
+      <view class="sp-row">
+        <image class="sp-icon" src="/assets/icons/pin-red.png" mode="aspectFit" />
+        <text class="sp-address">{{item.address}}</text>
+      </view>
+      <view class="sp-row">
+        <image class="sp-icon" src="/assets/icons/clock-gray.png" mode="aspectFit" />
+        <text>营业时间 {{item.hours}}</text>
+      </view>
+      <view class="sp-tags">
+        <text class="sp-tag" wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this">{{tag}}</text>
+      </view>
+      <view class="sp-actions">
+        <view class="sp-phone" catchtap="callPhone" data-phone="{{item.phone}}">拨打电话</view>
+        <view class="sp-select" catchtap="choosePoint" data-id="{{item.id}}">设为服务点</view>
+      </view>
+    </view>
+    <view class="safe-bottom"></view>
+  </view>
+</view>

@@ -1,0 +1,66 @@
+<view class="mine-page">
+  <view class="mine-top" style="padding-top: {{statusBarHeight}}px;">
+    <view class="mine-nav">
+      <text class="mine-nav-title">我的</text>
+    </view>
+    <view class="profile" bindtap="goLogin">
+      <image class="avatar" src="/assets/common/avatar.png" mode="aspectFit" />
+      <view class="profile-info">
+        <text class="profile-name">{{userInfo ? userInfo.nickname : '阳光孝守'}}</text>
+        <text class="profile-sub">{{userInfo ? '已绑定手机号 ' + userInfo.phone : '点击登录，享受更多服务'}}</text>
+      </view>
+      <image class="profile-arrow" src="/assets/icons/arrow-right-gray.png" mode="aspectFit" />
+    </view>
+  </view>
+
+  <view class="asset card">
+    <view class="asset-item">
+      <text class="asset-num">0</text>
+      <text class="asset-label">我的积分</text>
+    </view>
+    <view class="asset-divider"></view>
+    <view class="asset-item">
+      <text class="asset-num">0</text>
+      <text class="asset-label">优惠券</text>
+    </view>
+  </view>
+
+  <view class="order-card card">
+    <view class="card-head">
+      <text class="card-title">我的订单</text>
+      <view class="card-more" bindtap="goOrders" data-status="all">
+        <text class="more-text">查看全部</text>
+        <image class="more-arrow" src="/assets/icons/arrow-right-gray.png" mode="aspectFit" />
+      </view>
+    </view>
+    <view class="order-grid">
+      <view class="order-item" wx:for="{{orderTabs}}" wx:key="key" bindtap="goOrders" data-status="{{item.key}}">
+        <image class="order-icon" src="{{item.icon}}" mode="aspectFit" />
+        <text class="order-label">{{item.label}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="point-card card" bindtap="goServicePoint">
+    <image class="point-icon" src="/assets/icons/pin-red.png" mode="aspectFit" />
+    <view class="point-info">
+      <text class="point-name">{{point.name}}</text>
+      <view class="point-row">
+        <image class="point-clock" src="/assets/icons/clock-gray.png" mode="aspectFit" />
+        <text class="point-hours">营业时间 {{point.hours}}</text>
+      </view>
+      <text class="point-distance">距您约 {{distanceText}}</text>
+    </view>
+    <image class="point-arrow" src="/assets/icons/arrow-right-gray.png" mode="aspectFit" />
+  </view>
+
+  <view class="mine-grid card">
+    <view class="mine-grid-item" wx:for="{{grids}}" wx:key="key" bindtap="onGrid" data-key="{{item.key}}">
+      <image class="mine-grid-icon" src="{{item.icon}}" mode="aspectFit" />
+      <text class="mine-grid-label">{{item.label}}</text>
+    </view>
+  </view>
+
+  <view class="mine-footer">阳光孝守 · 让孝心陪伴每一位长辈</view>
+  <view class="safe-bottom"></view>
+</view>
