@@ -29,7 +29,8 @@ from django.views.decorators.csrf import csrf_exempt
 from apps.care.models import Banner, Booking, Feedback, HotKeyword, ServicePoint, Staff, TimeSlot
 from apps.cart.models import Cart
 from apps.goods.models import Brand, Goods, GoodsBrowse, GoodsCategory, GoodsCategoryJoin, GoodsComments, GoodsFavor, GoodsParams, GoodsSpecBase
-from apps.order.models import Order, OrderAddress, OrderDetail
+from apps.core.models import Express
+from apps.order.models import Order, OrderAddress, OrderDetail, OrderExpress, Payment
 from apps.user.models import SearchHistory, User, UserAddress
 from services import order as order_service
 from services.common import now_ts
@@ -334,7 +335,34 @@ def order_dict(order: Order) -> dict:
         "createdAt": ts_str(order.add_time),
         "updatedAt": ts_str(order.collect_time or order.pay_time or order.add_time),
         "items": [order_item_dict(d) for d in details],
+        "expressName": _order_express_name(order),
+        "expressNumber": _order_express_number(order),
+        "paymentName": _order_payment_name(order),
     }
+
+
+def _order_express(order: Order):
+    return OrderExpress.objects.filter(order_id=order.id).order_by("-id").first()
+
+
+def _order_express_name(order: Order) -> str:
+    row = _order_express(order)
+    if not row:
+        return ""
+    exp = Express.objects.filter(id=row.express_id, is_enable=1).first()
+    return exp.name if exp else ""
+
+
+def _order_express_number(order: Order) -> str:
+    row = _order_express(order)
+    return row.express_number if row else ""
+
+
+def _order_payment_name(order: Order) -> str:
+    if not order.payment_id:
+        return ""
+    pay = Payment.objects.filter(id=order.payment_id).first()
+    return pay.name if pay else ""
 
 
 def cart_summary(user: User) -> dict:
@@ -850,6 +878,16 @@ def order_detail(request: HttpRequest, order_id: str):
 
 
 @api_view
+def payments_view(request: HttpRequest):
+    """后台「支付管理」落地：只透出 is_enable=1 的支付渠道。"""
+    rows = Payment.objects.filter(is_enable=1).order_by("sort", "id")
+    return JsonResponse({"payments": [
+        {"id": p.id, "name": p.name, "payment": p.payment, "logo": p.logo, "desc": p.desc}
+        for p in rows
+    ]})
+
+
+@api_view
 def order_action(request: HttpRequest, order_id: str, action: str):
     user = current_user_or_401(request)
     order = Order.objects.filter(id=int(order_id) if order_id.isdigit() else 0, user_id=user.id, user_is_delete_time=0).first()
@@ -876,7 +914,19 @@ def order_action(request: HttpRequest, order_id: str, action: str):
 
     with transaction.atomic():
         if action == "pay":
-            # 演示支付：标记已支付，状态推进到待发货/待服务（与 djangosite 行为一致）
+            # 演示支付：标记已支付，状态推进到待发货/待服务（与 djangosite 行为一致）。
+            # 支付渠道来自后台「支付管理」：只允许已启用的渠道，停用即不可支付。
+            body = body_json(request)
+            code = (body.get("payment") or "").strip()
+            if code:
+                pay = Payment.objects.filter(payment=code, is_enable=1).first()
+                if pay is None:
+                    raise ApiError(400, f"支付渠道不可用：{code}（后台支付管理已停用该渠道）")
+            else:
+                pay = Payment.objects.filter(is_enable=1).order_by("sort", "id").first()
+                if pay is None:
+                    raise ApiError(400, "暂无启用的支付渠道，请在后台支付管理启用")
+            order.payment_id = pay.id
             order.pay_status = 1
             order.pay_time = now_ts()
             order.status = 2

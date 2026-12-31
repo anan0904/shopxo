@@ -109,21 +109,41 @@ Page({
     });
   },
 
+  /** 支付渠道来自后台「支付管理」：单渠道走确认弹窗，多渠道走选择面板，全停用则提示 */
   payOrder(order) {
-    wx.showModal({
-      title: '确认支付',
-      content: '支付 ¥' + order.total,
-      confirmText: '确认支付',
-      confirmColor: '#C2453D',
-      success: (res) => {
-        if (!res.confirm) return;
-        // 支付后的目标状态由后端决定（服务单转待服务，实物单转待发货）
-        store.payOrder(order.id).then(() => {
-          wx.showToast({ title: '支付成功', icon: 'success' });
-          this.load();
-        }).catch(api.toast);
+    store.payments().then((res) => {
+      const channels = res.payments || [];
+      if (channels.length === 0) {
+        wx.showToast({ title: '暂无启用的支付渠道，请在后台支付管理启用', icon: 'none' });
+        return;
       }
-    });
+      if (channels.length === 1) {
+        wx.showModal({
+          title: '确认支付',
+          content: '支付渠道：' + channels[0].name + '，金额 ¥' + order.total,
+          confirmText: '确认支付',
+          confirmColor: '#C2453D',
+          success: (res) => {
+            if (!res.confirm) return;
+            store.payOrder(order.id, channels[0].payment).then(() => {
+              wx.showToast({ title: '支付成功', icon: 'success' });
+              this.load();
+            }).catch(api.toast);
+          }
+        });
+      } else {
+        wx.showActionSheet({
+          itemList: channels.map(function (c) { return c.name; }),
+          success: (res) => {
+            const ch = channels[res.tapIndex];
+            store.payOrder(order.id, ch.payment).then(() => {
+              wx.showToast({ title: '已通过' + ch.name + '支付', icon: 'success' });
+              this.load();
+            }).catch(api.toast);
+          }
+        });
+      }
+    }).catch(api.toast);
   },
 
   commentOrder(order) {

@@ -130,8 +130,14 @@ function orderAction(id, action, data) {
   return api.post('/orders/' + encodeURIComponent(id) + '/' + action, data || {});
 }
 
-function payOrder(id) {
-  return orderAction(id, 'pay');
+/** 后台支付管理中启用的支付渠道列表 */
+function payments() {
+  return api.get('/payments');
+}
+
+/** payment: 支付渠道代码（来自 payments()），缺省由后端取第一个启用渠道 */
+function payOrder(id, payment) {
+  return orderAction(id, 'pay', payment ? { payment: payment } : undefined);
 }
 
 function cancelOrder(id) {
@@ -232,6 +238,7 @@ module.exports = {
   orders: orders,
   orderDetail: orderDetail,
   orderAction: orderAction,
+  payments: payments,
   payOrder: payOrder,
   cancelOrder: cancelOrder,
   shipOrder: shipOrder,

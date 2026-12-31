@@ -186,6 +186,7 @@ urlpatterns = [
     path("api/care/cart/items", care_api.cart_items_post, name="care_cart_items_post"),
     path("api/care/cart/items/<str:product_id>", care_api.cart_items_update, name="care_cart_items_update"),
     path("api/care/cart/checked", care_api.cart_checked, name="care_cart_checked"),
+    path("api/care/payments", care_api.payments_view, name="care_payments"),
     path("api/care/orders", care_api.orders_view, name="care_orders"),
     path("api/care/orders/<str:order_id>", care_api.order_detail, name="care_order_detail"),
     path("api/care/orders/<str:order_id>/<str:action>", care_api.order_action, name="care_order_action"),
