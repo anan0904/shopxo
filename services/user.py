@@ -159,6 +159,8 @@ def register(request, username: str, pwd: str, pwd_confirm: str, mobile: str = "
         add_time=now_ts(),
         upd_time=now_ts(),
     )
+    # 防会话固定：注册即登录同样更换 session key
+    request.session.cycle_key()
     request.session["user_id"] = user.id
     request.session.modified = True
     return ok({"user_id": user.id}, "注册成功")

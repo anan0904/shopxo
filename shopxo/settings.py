@@ -122,6 +122,15 @@ MEDIA_ROOT = BASE_DIR / "media"
 # 例：SHOPXO_REDIS_URL=redis://127.0.0.1:6379/1（需额外安装 redis 包）
 SHOPXO_REDIS_URL = os.environ.get("SHOPXO_REDIS_URL", "").strip()
 if SHOPXO_REDIS_URL:
+    try:
+        import redis  # noqa: F401
+    except ImportError as exc:  # 启动即失败，避免请求期 500
+        from django.core.exceptions import ImproperlyConfigured
+
+        raise ImproperlyConfigured(
+            "已设置 SHOPXO_REDIS_URL，但未安装 redis 依赖：请执行 pip install redis "
+            "（或移除 SHOPXO_REDIS_URL 使用本地内存缓存）"
+        ) from exc
     CACHES = {
         "default": {
             "BACKEND": "django.core.cache.backends.redis.RedisCache",
