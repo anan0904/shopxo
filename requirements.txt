@@ -1,10 +1,12 @@
-Django>=5.2,<7.0
-# 支付宝 / 微信支付渠道签名与回调解密（未安装时自动回退模拟支付）
-cryptography>=42.0
+Django==6.1.4
+# 支付宝 / 微信支付渠道签名与回调解密（未安装时真实渠道收银台不可用，不会回退模拟支付）
+cryptography==49.0.0
 # 富文本白名单清洗（商品详情、文章正文输出前）
-bleach>=6.3.0
+bleach==6.3.0
 # 微信 Native 支付二维码生成（qrcode 输出 PNG 依赖 Pillow）
-qrcode>=7.4
-Pillow>=10.0
+qrcode==8.2
+Pillow==13.0.0
 # 使用 MySQL 时取消下面注释（SQLite 无需额外驱动）
 # mysqlclient>=2.2.0
+# 使用 Redis 缓存时安装（SHOPXO_REDIS_URL）
+# redis>=5.0
