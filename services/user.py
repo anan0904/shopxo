@@ -104,6 +104,8 @@ def login(request, accounts: str, pwd: str) -> dict:
     pwd_upgrade_if_needed(user, pwd)
     user.upd_time = now_ts()
     user.save(update_fields=["upd_time"])
+    # 防会话固定：登录成功后更换 session key
+    request.session.cycle_key()
     request.session["user_id"] = user.id
     request.session.modified = True
     return ok({"user_id": user.id, "username": user.username or user.nickname}, "登录成功")
@@ -198,6 +200,8 @@ def login_by_code(request, account: str, code: str, channel: str = "", scene: st
 
     user.upd_time = now_ts()
     user.save(update_fields=["upd_time"])
+    # 防会话固定：验证码登录成功后同样更换 session key
+    request.session.cycle_key()
     request.session["user_id"] = user.id
     request.session.modified = True
     return ok({"user_id": user.id, "username": user.username or user.nickname}, "登录成功")

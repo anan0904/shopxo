@@ -145,6 +145,19 @@ def main() -> int:
     check("登录用户浏览写入浏览记录",
           GoodsBrowse.objects.filter(goods_id=goods.id).count() == browse_before + 1)
 
+    session_client = Client()
+    session_client.get("/user/login/")
+    probe_session = session_client.session
+    probe_session["probe"] = "1"
+    probe_session.save()
+    key_before = session_client.session.session_key
+    session_client.post("/user/login/", {
+        "accounts": "demo", "pwd": "123456", "csrfmiddlewaretoken": csrf(session_client),
+    })
+    key_after = session_client.session.session_key
+    check("前台登录后会话 ID 已更换",
+          bool(key_before) and bool(key_after) and key_before != key_after)
+
     from services import user as user_service
 
     user.refresh_from_db()
@@ -381,6 +394,19 @@ def main() -> int:
     resp = admin.post("/admin/login/", {"accounts": "admin", "pwd": "shopxo", "csrfmiddlewaretoken": csrf(admin)})
     check("管理员登录成功", resp.status_code == 302)
     check("仪表盘可访问", admin.get("/admin/").status_code == 200)
+
+    session_admin = Client()
+    session_admin.get("/admin/login/")
+    admin_probe = session_admin.session
+    admin_probe["probe"] = "1"
+    admin_probe.save()
+    admin_key_before = session_admin.session.session_key
+    session_admin.post("/admin/login/", {
+        "accounts": "admin", "pwd": "shopxo", "csrfmiddlewaretoken": csrf(session_admin),
+    })
+    admin_key_after = session_admin.session.session_key
+    check("后台登录后会话 ID 已更换",
+          bool(admin_key_before) and bool(admin_key_after) and admin_key_before != admin_key_after)
 
     from apps.adminpanel.models import Admin
 

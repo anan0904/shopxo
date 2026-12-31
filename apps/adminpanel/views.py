@@ -83,6 +83,8 @@ def login_view(request):
             admin.login_total = admin.login_total + 1
             admin.login_time = now_ts()
             admin.save(update_fields=["login_pwd", "login_total", "login_time"])
+            # 防会话固定：后台登录成功后更换 session key
+            request.session.cycle_key()
             request.session["admin_id"] = admin.id
             request.session.modified = True
             return HttpResponseRedirect("/admin/")
