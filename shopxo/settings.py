@@ -118,6 +118,17 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# 生产缓存：配置 SHOPXO_REDIS_URL 时使用 Redis（登录限速、验证码、锁等统一走缓存）。
+# 例：SHOPXO_REDIS_URL=redis://127.0.0.1:6379/1（需额外安装 redis 包）
+SHOPXO_REDIS_URL = os.environ.get("SHOPXO_REDIS_URL", "").strip()
+if SHOPXO_REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": SHOPXO_REDIS_URL,
+        }
+    }
+
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_COOKIE_NAME = "shopxo_sessionid"
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 7

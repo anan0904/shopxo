@@ -64,6 +64,10 @@ python manage.py collectstatic --noinput
 | 项目 | 处理方式 |
 | --- | --- |
 | 支付回调 | `/pay/notify/<channel>/` 与 `/api/pay/notify/<channel>/` 同一套校验：支付宝 RSA2 验签、微信平台证书验签（时间戳 5 分钟内、商户号/应用号匹配、AES-GCM 解密并校验金额）；模拟支付校验会话用户与支付单归属；重复回调幂等、已关闭支付单拒绝。**真实渠道未配置（含微信平台证书/公钥缺失）时一律拒收回调**，仅本站收银台带 `mock=1` 的模拟回调可用 |
+| 口令存储 | 兼容旧 `md5(salt+pwd)` 校验，前台密码登录、验证码登录、后台登录成功后透明升级为 Django PBKDF2；注册、前台改密、后台 `/admin/password/` 改密直接写 PBKDF2 |
+| 会话安全 | 前台密码/验证码登录与后台登录成功后 `request.session.cycle_key()`，防会话固定 |
+| 富文本 | 商品详情 `content_web`、文章正文 `content` 输出前经 `services/richtext.clean()` 白名单清洗：移除 `script/style/iframe/form` 与 `on*` 事件，保留排版标签、图片与 http/https/mailto 链接 |
+| 匿名浏览 | 商品/文章详情的浏览记录与访问量仅对登录用户写库，避免匿名流量放大数据库写 |
 | 接口鉴权 | 业务写接口需登录会话 + CSRF Token（表单 `csrfmiddlewaretoken` 或请求头 `X-CSRFToken`）；仅支付回调、登录/注册/验证码发送保留 CSRF 豁免。纯 API 客户端（APP/小程序）通过 `GET /api/csrf/` 获取 Token，缺少 Token 返回 403 + `code=-101` |
 | 支付渠道 | 真实渠道（支付宝/微信）配置不完整时默认**收银台不可用并报错**，不静默回退模拟支付；仅显式调试开关 `common_pay_mock_fallback_allow=1` / `SHOPXO_PAY_MOCK_FALLBACK=1` 可回退；`python manage.py check` 通过 system check `shopxo.W001` 输出渠道告警（前台提示不回显缺失配置项，仅后台展示） |
 | 支付页面 | `/pay/gateway`、`/pay/wechat`、`/pay/qrcode/<log_no>/` 均校验支付单归属，未登录或非本人支付单返回 403，匿名无法读取支付信息与 `code_url` 二维码 |
@@ -333,3 +337,105 @@ curl -b cookie.txt -H "X-CSRFToken: <csrf_token>" -d "goods_id=1&stock=1" https:
 本工作副本从 GitHub 公开仓库 `anan0904/shopxo` 的 `todjango` 分支克隆，保留完整 git 历史（本地 fork）。
 由于团队未关联云仓库、也没有该 GitHub 仓库的推送权限，重构提交只存在于本地 `django-refactor` 分支；
 若需要推送，需先把该仓库 fork 到有写权限的账号，或为团队添加云仓库后 `git push`。
+
+---
+
+## 6. 生产部署清单
+
+### 6.1 环境变量
+
+| 变量 | 必填 | 说明 |
+| --- | --- | --- |
+| `SHOPXO_DEBUG` | 是 | 生产必须为 `0`（默认即 0）；为 0 时必须提供 `SHOPXO_SECRET_KEY` |
+| `SHOPXO_SECRET_KEY` | 是 | 生产密钥，泄露需立即更换（会话与签名全部失效） |
+| `SHOPXO_ALLOWED_HOSTS` | 是 | 逗号分隔域名，如 `shop.example.com` |
+| `SHOPXO_CSRF_TRUSTED_ORIGINS` | 建议 | 如 `https://shop.example.com` |
+| `SHOPXO_TRUSTED_PROXIES` | 建议 | 反向代理地址（如 `127.0.0.1`）；未配置时不信任 `X-Forwarded-For` |
+| `SHOPXO_DB_ENGINE` / `_NAME` / `_USER` / `_PASSWORD` / `_HOST` / `_PORT` | 建议 | MySQL 连接（默认 SQLite） |
+| `SHOPXO_REDIS_URL` | 建议 | 如 `redis://127.0.0.1:6379/1`，登录限速与验证码走 Redis |
+| `SHOPXO_ORDER_AUTO_CLOSE_MINUTES` | 可选 | 覆盖未支付订单超时关单分钟数（0 关闭） |
+| `SHOPXO_PAY_MOCK_FALLBACK` / `SHOPXO_SMS_DEBUG` / `SHOPXO_EMAIL_DEBUG` | 可选 | 调试开关，生产保持 `0` |
+
+### 6.2 初始化步骤
+
+```bash
+pip install -r requirements.txt          # 版本已锁定（==）
+export SHOPXO_DEBUG=0
+export SHOPXO_SECRET_KEY='替换为随机长字符串'
+export SHOPXO_ALLOWED_HOSTS='shop.example.com'
+python manage.py migrate
+python manage.py import_shopxo           # 导入原系统数据；演示环境可再执行 seed_demo
+python manage.py collectstatic --noinput # 静态资源收集到 staticfiles/
+python manage.py check                   # 应无 shopxo.W001（支付渠道配置完整）
+```
+
+### 6.3 gunicorn + systemd
+
+```bash
+pip install gunicorn
+```
+
+```ini
+# /etc/systemd/system/shopxo.service
+[Unit]
+Description=ShopXO Django
+After=network.target mysql.service redis.service
+
+[Service]
+User=www-data
+WorkingDirectory=/srv/shopxo
+EnvironmentFile=/etc/shopxo.env
+ExecStart=/srv/shopxo/.venv/bin/gunicorn shopxo.wsgi:application \
+    --workers 3 --bind 127.0.0.1:8000 --timeout 60 --access-logfile -
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now shopxo
+```
+
+> 使用 `127.0.0.1:8000` 而不是 unix socket，便于 Nginx 传递真实 `REMOTE_ADDR`，
+> 配合 `SHOPXO_TRUSTED_PROXIES=127.0.0.1` 正确读取 `X-Forwarded-For`。
+
+### 6.4 Nginx
+
+```nginx
+server {
+    listen 80;
+    server_name shop.example.com;
+    client_max_body_size 20m;
+
+    location /static/ { alias /srv/shopxo/staticfiles/; expires 7d; }
+    location /media/  { alias /srv/shopxo/media/; expires 7d; }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+### 6.5 MySQL 与 Redis
+
+- MySQL：创建 `utf8mb4` 库并设置 `SHOPXO_DB_*`，`pip install mysqlclient`，重新 `migrate`。
+- Redis：`pip install redis` 并设置 `SHOPXO_REDIS_URL`（缓存用于登录限速、验证码）；会话仍存数据库，可平滑切换。
+
+### 6.6 定时任务
+
+- 超时关单必须由 cron / systemd timer 驱动（示例见「超时关单」章节），建议每分钟执行；
+- 建议同时配置数据库与 `media/` 的定期备份。
+
+### 6.7 上线检查
+
+- [ ] `SHOPXO_DEBUG=0` 且 `SHOPXO_SECRET_KEY` 已设置，全站 HTTPS
+- [ ] `collectstatic` 已执行，Nginx 可访问 `/static/`、`/media/`
+- [ ] `/admin/` 建议限制来源 IP 或加二次认证，管理员默认密码已修改
+- [ ] 支付渠道在后台配置完整，`python manage.py check` 无 `shopxo.W001`
+- [ ] 超时关单定时任务已启用，`python manage.py order_auto_close --dry-run` 正常
+- [ ] 短信/邮件调试开关已关闭，验证码渠道可用

@@ -10,3 +10,5 @@ Pillow==13.0.0
 # mysqlclient>=2.2.0
 # 使用 Redis 缓存时安装（SHOPXO_REDIS_URL）
 # redis>=5.0
+# 生产 WSGI 服务器
+# gunicorn>=23.0
