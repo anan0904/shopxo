@@ -140,6 +140,7 @@ shopxo/
 ├── tools/
 │   ├── generate_models.py  # 从 SQL 生成 models（可重跑）
 │   └── smoke_test.py       # 端到端冒烟测试
+├── miniprogram/            # 微信小程序前端（商城前台，2026-12-31 自 xie/xsapp 迁入）
 ├── legacy/                 # 原始 ThinkPHP 工程（只读参考，含 config/shopxo.sql）
 └── db.sqlite3              # 默认数据库（已 gitignore）
 ```
@@ -348,6 +349,55 @@ curl -b cookie.txt -H "X-CSRFToken: <csrf_token>" -d "goods_id=1&stock=1" https:
   若切换期旧 PHP 站点仍连接同一个 `sxo_` 库，已升级账号将无法在旧端登录（旧端只认 md5）。
   建议整站切换后停用旧端，或让 Django 版本使用独立数据库。
 - 口令不做 trim：前后空格属于密码的一部分，迁移脚本与登录流程都不要自动裁剪。
+
+---
+
+## 5.5 养老小程序适配层（care）与 djangosite 割接
+
+本工作副本已作为「养老服务商城」主系统运行（gunicorn 127.0.0.1:8000，`shopxo.service`），
+原自定义后端 djangosite 已停用并归档到 `/data/project/djangosite_legacy`。
+郯城养老小程序（`/data/project/xie/xsapp/miniprogram`）前端保持不变，仅 `utils/api.js`
+改为 ShopXO 会话 Cookie 认证；后端适配层在 `apps/care/`：
+
+- **契约**：`apps/care/api.py` 的路由、请求体、响应字段与 djangosite `xsapi/views.py` 完全一致
+  （原始 JSON、错误 `{"detail": ...}` + HTTP 状态码），小程序页面与 `store.js` 零改动。
+- **路由前缀**：care 接口挂在 `api/care/...`（如 `api/care/catalog/products`），与 ShopXO 原生
+  `/api/...` 互不冲突；小程序 `api.js` 统一给路径加 `/care` 前缀。
+- **认证**：care 视图全部 `@csrf_exempt`，凭证走 ShopXO 会话 Cookie `shopxo_sessionid`
+  （小程序 `wx.request` 不自动管理 Cookie，`api.js` 手动捕获 `res.cookies` 并回传 `Cookie` 头）。
+- **扩展模型**（`apps/care/models.py`，ShopXO 原生没有的业务概念）：
+  `ServicePoint` 服务点、`TimeSlot` 预约时段名额、`Staff` 服务人员、`Booking` 订单预约单、
+  `Feedback` 意见反馈、`HotKeyword` 热词、`Banner` 轮播；另有两个扩展字段：
+  `Cart.checked`（小程序勾选态）、`GoodsCategory.key`（业务唯一标记）。
+- **身份映射**：商品 key（p1-p11）存 `Goods.coding`，分类/子分类 key（peizhen/s01...）存
+  `GoodsCategory.key`；type/unit/duration/tag/specs/flow/guarantees 存 `GoodsParams(scope=1)`；
+  价格存 `GoodsSpecBase` + `Goods.price/min_price` 冗余；图片统一归一为小程序本地包资源
+  `/assets/goods/goods-<N>.png`（源库里 `p<N>.png` 旧格式自动改写）。
+- **订单映射**：旧订单号保留在 `Order.order_no`，`Order.id` 为整数契约 id；状态字符串与
+  ShopXO 整数 `status/pay_status` 双向映射（见 `shopxo_status_to_contract`）；服务订单建
+  `Booking` 行；已评价订单建 `GoodsComments`；迁移订单 `user_note` 加「【测试数据】」前缀。
+
+### 数据迁移
+
+```bash
+# 源库连接走环境变量（默认 xsapp_admin 库）
+export LEGACY_DB_HOST=127.0.0.1 LEGACY_DB_USER=xsapp \
+       LEGACY_DB_PASSWORD=xsapp_pass_2026 LEGACY_DB_NAME=xsapp_admin
+python manage.py migrate_legacy            # 幂等：已迁移会拒绝重跑
+python manage.py migrate_legacy --force    # 清空本命令写入的业务表后重跑
+```
+
+迁移内容：用户（游客 phone=NULL → mobile=""）、分类+子分类、商品（含规格/参数/相册/分类关联）、
+订单+明细+地址快照+预约+评价、时段/人员/服务点/轮播/热词、购物车、收藏、足迹、搜索历史、
+地址簿、反馈；时间字符串统一转 Unix 秒时间戳。
+
+### 本机部署现状
+
+- `shopxo.service`：gunicorn 2 worker 绑定 127.0.0.1:8000，`SHOPXO_DEBUG=0` + 生产 `SHOPXO_SECRET_KEY` + MySQL。
+- nginx（`/data/nginx`）：`:8443`（真机 HTTPS 调试）与 `:8081`（Cloudflare 隧道 ygsx.2miu.org）
+  均反代到 8000；`:8081` 的 `/api/` 透传边缘 `X-Forwarded-Proto`（避免覆盖成 http 触发应用
+  https 重定向循环）。已退役的 djangosite `/xie/admin` 块已移除。
+- 小程序 `utils/config.js` `BASE_URL=https://ygsx.2miu.org/api` 不变；`utils/api.js` 见上。
 
 ---
 
