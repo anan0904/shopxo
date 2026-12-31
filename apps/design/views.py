@@ -226,13 +226,17 @@ def custom_delete(request):
 def custom_page(request, view_id):
     """前台访问自定义页面（原系统 diy/customview 单页）。"""
     from apps.design.models import CustomView
+    from services import richtext as richtext_service
 
     view = CustomView.objects.filter(id=int(view_id), is_enable=1).first()
     if not view:
         from apps.core.views import page_not_found
 
         return page_not_found(request, None)
-    CustomView.objects.filter(id=view.id).update(access_count=view.access_count + 1)
+    # 富文本区域白名单清洗；访问量仅登录用户累加（与商品/文章口径一致）
+    view.html_content = richtext_service.clean(view.html_content)
+    if getattr(request, "shop_user", None):
+        CustomView.objects.filter(id=view.id).update(access_count=view.access_count + 1)
     return render(request, "custom_view.html", {"view": view})
 
 

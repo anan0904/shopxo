@@ -9,6 +9,13 @@ from services import i18n as i18n_service
 from services.common import attachment_url
 
 
+def _rich(value: str) -> str:
+    """站点公告/版权等富文本输出前清洗，避免后台配置注入脚本。"""
+    from services import richtext as richtext_service
+
+    return richtext_service.clean(value)
+
+
 def shop_context(request):
     user = getattr(request, "shop_user", None)
     cart_total = cart_service.cart_count_total(user.id) if user else 0
@@ -35,8 +42,8 @@ def shop_context(request):
             "description": config_service.get("home_seo_site_description", ""),
             "name": config_service.get("home_site_name", "ShopXO 商城"),
             "logo": attachment_url(config_service.get("home_site_logo", ""), "/static/images/logo.svg"),
-            "notice": config_service.get("common_shop_notice", ""),
-            "copyright": config_service.get("home_footer_info", "ShopXO"),
+            "notice": _rich(config_service.get("common_shop_notice", "")),
+            "copyright": _rich(config_service.get("home_footer_info", "ShopXO")),
             "phone": config_service.get("home_site_company_tel", ""),
             "email": config_service.get("home_site_company_email", ""),
         },

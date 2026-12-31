@@ -21,6 +21,7 @@ from apps.core.models import Article, Slider
 from apps.design.models import CustomView, Diy, Layout, ThemeData
 from services import config as config_service
 from services import goods as goods_service
+from services import richtext as richtext_service
 from services.common import attachment_url, fail, now_ts, ok
 
 # --------------------------------------------------------------------------
@@ -304,7 +305,9 @@ def blocks(components: list) -> list:
                 items = _parse_json(items, [])
             block["items"] = items or _default_banners()
         elif definition["type"] == "notice":
-            block["text"] = data.get("text") or config_service.get("common_shop_notice", "")
+            block["text"] = richtext_service.clean(
+                data.get("text") or config_service.get("common_shop_notice", "")
+            )
         elif definition["type"] == "category":
             limit = _int(data.get("limit"), 8)
             block["items"] = goods_service.category_tree(0)[:limit]
@@ -331,7 +334,8 @@ def blocks(components: list) -> list:
         elif definition["type"] == "theme":
             block.update(theme_block(_int(data.get("theme_id"), 0)))
         elif definition["type"] == "html":
-            block["content"] = data.get("content") or ""
+            # DIY 自定义 HTML 也走白名单清洗，阻断 script/on* 注入
+            block["content"] = richtext_service.clean(data.get("content") or "")
         result.append(block)
     return result
 

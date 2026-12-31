@@ -197,6 +197,10 @@ def goods_detail(goods_id: int) -> dict | None:
     goods = Goods.objects.filter(id=safe_int(goods_id), is_delete_time=0).first()
     if not goods:
         return None
+    # 富文本在服务层统一清洗，页面与 API 共用同一份安全内容
+    from services import richtext as richtext_service
+
+    goods.content_web = richtext_service.clean(goods.content_web)
 
     photos = [attachment_url(p.images) for p in GoodsPhoto.objects.filter(goods_id=goods.id, is_show=1).order_by("sort", "id")]
     images = [attachment_url(goods.images)] if goods.images else []
