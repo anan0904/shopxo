@@ -1374,6 +1374,50 @@ def main() -> int:
     check("配置 REDIS_URL 但缺 redis 包时启动即失败并提示",
           proc.returncode != 0 and "pip install redis" in output, output[-120:])
 
+    # J-4：redis 包存在但服务不可达时，启动 ping 失败并明确报错
+    fake_redis_unreachable = "/tmp/shopxo_fake_redis_unreachable"
+    os.makedirs(fake_redis_unreachable, exist_ok=True)
+    with open(os.path.join(fake_redis_unreachable, "redis.py"), "w", encoding="utf-8") as fh:
+        fh.write(
+            "class Redis:\n"
+            "    @classmethod\n"
+            "    def from_url(cls, *args, **kwargs):\n"
+            "        return cls()\n"
+            "\n"
+            "    def ping(self):\n"
+            "        raise RuntimeError('connection refused')\n"
+        )
+    env2 = dict(os.environ)
+    env2["SHOPXO_REDIS_URL"] = "redis://127.0.0.1:6399/0"
+    env2["PYTHONPATH"] = fake_redis_unreachable + os.pathsep + env2.get("PYTHONPATH", "")
+    proc2 = subprocess.run([sys.executable, "-c", "import django; django.setup()"],
+                           cwd=BASE_DIR, env=env2, capture_output=True, text=True)
+    output2 = (proc2.stderr or "") + (proc2.stdout or "")
+    check("Redis 不可达时启动即失败并提示无法连接",
+          proc2.returncode != 0 and "无法连接" in output2, output2[-120:])
+
+    # J-1：首页公告与站点关闭原因富文本清洗
+    original_notice = config_service.get("common_shop_notice", "")
+    config_service.set_value("common_shop_notice", '<script>alert("notice")</script><p>公告正文</p>')
+    home_html = client.get("/").content.decode()
+    check("首页公告富文本清洗", 'alert("notice")' not in home_html and "公告正文" in home_html)
+    config_service.set_value("common_shop_notice", original_notice)
+
+    original_reason = config_service.get("home_site_close_reason", "")
+    config_service.set_value("home_site_close_reason",
+                             '<script>alert("closed")</script><b>维护中</b><img src=x onerror=alert(1)>')
+    config_service.set_value("home_site_web_state", "0")
+    try:
+        closed_resp = client.get("/")
+        closed_html = closed_resp.content.decode()
+        check("站点关闭原因清洗（基础标签）",
+              closed_resp.status_code == 503 and 'alert("closed")' not in closed_html
+              and "onerror" not in closed_html and "<b>维护中</b>" in closed_html,
+              f"status={closed_resp.status_code}")
+    finally:
+        config_service.set_value("home_site_web_state", "1")
+        config_service.set_value("home_site_close_reason", original_reason)
+
     print("\n== 11. 短信 / 邮件验证码 ==")
     from apps.core.models import EmailLog, SmsLog
     from services import notify as notify_service

@@ -44,6 +44,8 @@ def home(request):
         for a in Article.objects.filter(is_enable=1, is_home_recommended=1).order_by("-id")[:4]
     ]
 
+    from services import richtext as richtext_service
+
     return render(request, "index.html", {
         "categories": categories,
         "recommend_categories": recommend_categories,
@@ -53,7 +55,7 @@ def home(request):
         "recommend_goods": goods_service.recommend_goods(10),
         "brands": goods_service.brands()[:10],
         "articles": articles,
-        "notice": config_service.get("common_shop_notice", ""),
+        "notice": richtext_service.clean(config_service.get("common_shop_notice", "")),
     })
 
 
@@ -99,8 +101,12 @@ def set_lang(request, code):
 
 
 def closed(request):
+    from services import richtext as richtext_service
+
     return render(request, "closed.html", {
-        "close_reason": config_service.get("home_site_close_reason", "站点升级中..."),
+        "close_reason": richtext_service.clean_basic(
+            config_service.get("home_site_close_reason", "站点升级中...")
+        ),
     })
 
 

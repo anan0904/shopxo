@@ -37,6 +37,9 @@ ALLOWED_ATTRIBUTES = {
 
 ALLOWED_PROTOCOLS = ["http", "https", "mailto"]
 
+# 纯文本/基础标签场景（如站点关闭原因）：不允许图片、链接、样式等
+BASIC_TAGS = ["p", "br", "strong", "b", "em", "i"]
+
 
 def clean(value: str) -> str:
     """按白名单清洗富文本，返回可安全以 HTML 输出的字符串。"""
@@ -51,3 +54,12 @@ def clean(value: str) -> str:
         strip=True,
         strip_comments=True,
     )
+
+
+def clean_basic(value: str) -> str:
+    """基础标签清洗（关闭原因等只需换行/加粗的场景），不允许任何属性与链接。"""
+    if not value:
+        return ""
+    text = _DANGEROUS_BLOCKS.sub("", str(value))
+    return bleach.clean(text, tags=BASIC_TAGS, attributes={}, protocols=[], strip=True,
+                        strip_comments=True)

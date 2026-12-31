@@ -123,13 +123,23 @@ MEDIA_ROOT = BASE_DIR / "media"
 SHOPXO_REDIS_URL = os.environ.get("SHOPXO_REDIS_URL", "").strip()
 if SHOPXO_REDIS_URL:
     try:
-        import redis  # noqa: F401
+        import redis
     except ImportError as exc:  # 启动即失败，避免请求期 500
         from django.core.exceptions import ImproperlyConfigured
 
         raise ImproperlyConfigured(
             "已设置 SHOPXO_REDIS_URL，但未安装 redis 依赖：请执行 pip install redis "
             "（或移除 SHOPXO_REDIS_URL 使用本地内存缓存）"
+        ) from exc
+    try:
+        # 启动时连通性自检：地址/密码/服务不可用时立即失败，而不是登录时才 500
+        redis.Redis.from_url(SHOPXO_REDIS_URL, socket_connect_timeout=2, socket_timeout=2).ping()
+    except Exception as exc:  # noqa: BLE001
+        from django.core.exceptions import ImproperlyConfigured
+
+        raise ImproperlyConfigured(
+            f"SHOPXO_REDIS_URL 无法连接（{SHOPXO_REDIS_URL}）：请确认 Redis 服务已启动、"
+            f"地址与密码正确，或移除该环境变量使用本地内存缓存（{exc}）"
         ) from exc
     CACHES = {
         "default": {

@@ -27,8 +27,12 @@ class ShopContextMiddleware:
             and request.shop_admin is None
             and not path.startswith(allow_prefix)
         ):
+            from services import richtext as richtext_service
+
             return render(request, "closed.html", {
-                "close_reason": config_service.get("home_site_close_reason", "站点升级中..."),
+                "close_reason": richtext_service.clean_basic(
+                    config_service.get("home_site_close_reason", "站点升级中...")
+                ),
             }, status=503)
 
         return self.get_response(request)
