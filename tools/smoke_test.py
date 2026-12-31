@@ -150,6 +150,30 @@ def main() -> int:
     check("清洗函数保留安全标签",
           richtext_service.clean('<p>ok</p><img src="https://a/b.png">')
           == '<p>ok</p><img src="https://a/b.png">')
+    api_resp = client.get(f"/api/goods/detail/?id={xss_goods.id}")
+    check("API 商品详情同样清洗富文本", 'alert("xss")' not in api_resp.content.decode())
+
+    from services import design as design_service
+
+    diy_blocks = design_service.blocks([
+        {"type": "html", "data": {"content": xss_content}},
+        {"type": "notice", "data": {"text": xss_content}},
+    ])
+    diy_text = "".join((b.get("content") or b.get("text") or "") for b in diy_blocks)
+    check("DIY HTML/公告组件清洗", 'alert("xss")' not in diy_text and "onerror" not in diy_text)
+
+    from apps.design.models import CustomView
+
+    custom = CustomView.objects.create(
+        name="清洗测试页", html_content=xss_content, css_content="", js_content="", is_enable=1,
+        add_time=now_ts(), upd_time=now_ts(),
+    )
+    page_html = client.get(f"/page/{custom.id}/").content.decode()
+    check("自定义页富文本清洗",
+          'alert("xss")' not in page_html and "https://example.com/ok.png" in page_html,
+          f"status={len(page_html)}")
+    custom.refresh_from_db()
+    check("匿名访问自定义页不累加访问量", custom.access_count == 0, f"count={custom.access_count}")
     xss_goods.delete()
 
     xss_article = Article.objects.create(
@@ -214,6 +238,34 @@ def main() -> int:
     upd = user_service.password_update(user, "demo654321", "123456", "123456")
     user.refresh_from_db()
     check("前台改密恢复原密码", upd["code"] == 0, upd["msg"])
+
+    reg_client = Client()
+    reg_client.get("/user/register/")
+    reg_probe = reg_client.session
+    reg_probe["probe"] = "1"
+    reg_probe.save()
+    reg_key_before = reg_client.session.session_key
+    reg_name = f"smoke_reg_{int(__import__('time').time())}"
+    reg_client.post("/user/register/", {
+        "username": reg_name, "pwd": "abc123456", "pwd_confirm": "abc123456",
+        "mobile": "", "email": "", "code": "",
+        "csrfmiddlewaretoken": csrf(reg_client),
+    })
+    reg_key_after = reg_client.session.session_key
+    check("注册后自动登录会话 ID 已更换",
+          bool(reg_key_before) and bool(reg_key_after) and reg_key_before != reg_key_after,
+          f"{reg_key_before} -> {reg_key_after}")
+    reg_user = User.objects.filter(username=reg_name).first()
+    check("注册用户口令写入 PBKDF2",
+          reg_user is not None and reg_user.pwd.startswith("pbkdf2_sha256$"))
+    if reg_user:
+        reg_user.delete()
+
+    custom.refresh_from_db()
+    client.get(f"/page/{custom.id}/")
+    custom.refresh_from_db()
+    check("登录访问自定义页累加访问量", custom.access_count == 1, f"count={custom.access_count}")
+    custom.delete()
 
     print("\n== 3. 加入购物车 ==")
     from apps.cart.models import Cart
@@ -1305,6 +1357,22 @@ def main() -> int:
 
     check_ids = [r.id for r in run_checks()]
     check("支付渠道系统检查已注册", "shopxo.W001" in check_ids, ",".join(check_ids)[:60])
+
+    # H-2：设置 REDIS_URL 但缺少 redis 包时启动即失败（用假的 redis 模块模拟缺失）
+    import subprocess
+
+    fake_redis_dir = "/tmp/shopxo_fake_redis"
+    os.makedirs(fake_redis_dir, exist_ok=True)
+    with open(os.path.join(fake_redis_dir, "redis.py"), "w", encoding="utf-8") as fh:
+        fh.write("raise ImportError('simulated missing redis')\n")
+    env = dict(os.environ)
+    env["SHOPXO_REDIS_URL"] = "redis://127.0.0.1:6379/15"
+    env["PYTHONPATH"] = fake_redis_dir + os.pathsep + env.get("PYTHONPATH", "")
+    proc = subprocess.run([sys.executable, "-c", "import django; django.setup()"],
+                          cwd=BASE_DIR, env=env, capture_output=True, text=True)
+    output = (proc.stderr or "") + (proc.stdout or "")
+    check("配置 REDIS_URL 但缺 redis 包时启动即失败并提示",
+          proc.returncode != 0 and "pip install redis" in output, output[-120:])
 
     print("\n== 11. 短信 / 邮件验证码 ==")
     from apps.core.models import EmailLog, SmsLog
