@@ -445,12 +445,14 @@ server {
 ```
 
 > 启用 HTTPS 后需同步设置 `SHOPXO_HTTPS=1`、`SHOPXO_CSRF_TRUSTED_ORIGINS=https://shop.example.com`。
+> `http2 on;` 需要 **Nginx ≥ 1.25.1**；旧版本请把 `listen 443 ssl;` + `http2 on;` 合并为 `listen 443 ssl http2;`。
 
 ### 6.5 MySQL 与 Redis
 
 - MySQL：创建 `utf8mb4` 库并设置 `SHOPXO_DB_*`，`pip install mysqlclient`，重新 `migrate`。
 - Redis：`pip install redis` 并设置 `SHOPXO_REDIS_URL`（缓存用于登录限速、验证码）；会话仍存数据库，可平滑切换。
-  **未安装 redis 包却设置了 `SHOPXO_REDIS_URL` 时，Django 启动阶段会直接抛出 `ImproperlyConfigured` 并提示 `pip install redis`**（快速失败，不会在登录请求时才 500）。
+  **未安装 redis 包却设置了 `SHOPXO_REDIS_URL` 时，Django 启动阶段会直接抛出 `ImproperlyConfigured` 并提示 `pip install redis`**（快速失败，不会在登录请求时才 500）；
+  安装后若地址/密码错误或 Redis 未启动，启动时 `ping()` 也会立即失败并给出「无法连接」错误。
 
 ### 6.6 定时任务
 
