@@ -19,3 +19,23 @@
 - `catalog/categories` 含 `categories` 字段；`catalog/products` 含 `inventory` 字段；`cart/items` 加购 p6 qty=1 → 200。
 - `admin/login/` → 200；`systemctl is-active shopxo.service` → active。
 - 后台未登录探测：`/admin/payment/`、`/admin/user/`、`/admin/article/`、`/admin/setting/` → 302（跳登录页）。
+## 批次1/2 增补（2026-12-31，提交 b6bc2e735 / 34f74c01e）
+
+目标修正为「后台每个标签的每个设置都在小程序落地且有示例」，按域推进：
+
+- 品牌管理：`product_dict` 透出 `brandName`，详情页品牌标签；示例品牌「阳光孝守」（sxo_brand id=1，含 logo/describe/SEO 字段），p6 绑定该品牌。
+- 商品 SEO：透出 `seoTitle`（详情页分享标题优先使用）；示例 p6 seo_title=护理床垫·当日达。
+- 分类管理：透出 `viceName`（子分类别名）与 `homeRecommended`（首页推荐），目录仅 `is_enable=1`；示例 peizhen（vice_name=专业团队上门服务、is_home_recommended=1）、demo_disabled（is_enable=0，目录中不出现，实测 grep 计数 0）。
+- 订单管理：`order_dict` 透出 `expressName`/`expressNumber`（OrderExpress 最新记录 × Express 启用行），订单列表「物流」行；示例订单 2/3（顺丰速运 SF7733221100888 / 中通快递 ZT7733221100999），sxo_express 另插 德邦快递（is_enable=0）作停用示例。
+- 支付管理：新增 `/api/care/payments` 仅透出 `is_enable=1` 渠道；小程序订单页「去支付」按渠道选择（单渠道确认弹窗、多渠道 action 面板、全停用提示）；pay 动作校验渠道可用并写 `order.payment_id`，订单透出 `paymentName`；示例 支付宝 is_enable=0（列表不出现），订单 2 paymentName=模拟支付。
+
+## 批次3/4 增补（2026-12-31，提交 c6c3d8510 / b74ed1077）
+
+- 站点设置：`home_site_name` → 首页导航栏/分享标题兜底/mine 页脚；`home_site_web_state`+`home_site_close_reason` → 平台层中间件已做整站 503 维护页（实测置 0 后 `/api/care/catalog/categories` 返回 503 + 原因文案，恢复后 200），care 另加 `_site_guard` 兜底；`common_shop_notice` → 首页公告栏；`common_shop_tel` → 订单页联系服务/mine 客服弹窗电话；`common_aftersale_time` → 服务端售后时限校验（超限 400）+ 前端提示；`common_order_auto_close_time` → 未支付超时订单懒自动关闭（shell 实测 1→5）。示例：sxo_config 7 行。
+- 文章管理：新增 `/api/care/articles`（列表+单篇，仅 `is_enable=1`，content 去标签透出）；小程序新增 `pages/article` 列表/详情页，mine 页「平台文章」入口；示例两篇（启用+首页推荐 / 停用，停用单篇实测 404「文章不存在或已停用」）。
+
+## 剩余域审计结论（2026-12-31）
+
+- 品牌管理：批次1 已落地（`brandName` 详情页标签）；小程序无独立品牌列表面（商品按分类组织），品牌信息经商品详情透出。
+- 支付管理：批次2 已落地（payments 门控+渠道选择+paymentName）；插件市场的支付插件与 `sxo_payment` 联动，落地即同一 payments 列表。
+- 用户管理/售后管理/通知日志/i18n/DIY装修/布局/主题素材/自定义页面：小程序无用户面设置（后台专属域或服务端渲染域），证据：对应模板为服务端渲染后台 UI，care 契约无对应面；小程序登录/售后申请等已尊重相应后台状态（停用用户 401、售后申请走 refund 动作）。
