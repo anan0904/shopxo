@@ -1,0 +1,26 @@
+<view class="brand-page">
+  <view class="brand-header">
+    <text class="brand-header-title">品牌专区</text>
+    <text class="brand-header-sub">由后台「品牌管理」维护，仅展示启用品牌</text>
+  </view>
+
+  <block wx:if="{{!empty}}">
+    <view class="brand-card card" wx:for="{{brands}}" wx:key="id" bindtap="goProducts" data-id="{{item.id}}" data-name="{{item.name}}">
+      <image class="brand-logo" src="{{item.logo}}" mode="aspectFit" />
+      <view class="brand-info">
+        <text class="brand-name">{{item.name}}</text>
+        <text class="brand-desc" wx:if="{{item.describe}}">{{item.describe}}</text>
+        <text class="brand-count">在售商品 {{item.productCount}} 件</text>
+      </view>
+      <image class="brand-arrow" src="/assets/icons/arrow-right-gray.png" mode="aspectFit" />
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="empty">
+      <text class="empty-text">暂无启用品牌</text>
+    </view>
+  </block>
+
+  <view class="safe-bottom"></view>
+</view>

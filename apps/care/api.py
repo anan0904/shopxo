@@ -30,9 +30,11 @@ from apps.care.models import Banner, Booking, Feedback, HotKeyword, ServicePoint
 from apps.cart.models import Cart
 from apps.goods.models import Brand, Goods, GoodsBrowse, GoodsCategory, GoodsCategoryJoin, GoodsComments, GoodsFavor, GoodsParams, GoodsSpecBase
 from apps.core.models import Article, Express
-from apps.order.models import Order, OrderAddress, OrderDetail, OrderExpress, Payment
+from apps.order.models import Order, OrderAddress, OrderDetail, OrderExpress, Payment, OrderAftersale
 from apps.user.models import SearchHistory, User, UserAddress
+from services import aftersale as aftersale_service
 from services import config as config_service
+from services import i18n as i18n_service
 from services import order as order_service
 from services.common import now_ts
 
@@ -221,7 +223,7 @@ def product_image(goods: Goods) -> str:
     return goods.images or ""
 
 
-def product_dict(goods: Goods, category_name: str = "") -> dict:
+def product_dict(goods: Goods, category_name: str = "", lang: str = "") -> dict:
     params = goods_params_map(goods.id)
     extra_flow = parse_json(params.get("flow", "")) if params.get("flow") else []
     extra_guarantees = parse_json(params.get("guarantees", "")) if params.get("guarantees") else []
@@ -230,21 +232,34 @@ def product_dict(goods: Goods, category_name: str = "") -> dict:
     # 分类 / 子类信息（经由 GoodsCategoryJoin）
     category_id = ""
     sub = ""
+    cat_db_id = 0
+    sub_db_id = 0
     join = GoodsCategoryJoin.objects.filter(goods_id=goods.id).order_by("id").first()
     if join:
         subcat = GoodsCategory.objects.filter(id=join.category_id).first()
         if subcat:
             if subcat.pid:
                 parent = GoodsCategory.objects.filter(id=subcat.pid).first()
+                cat_db_id = parent.id if parent else subcat.id
+                sub_db_id = subcat.id
                 category_id = parent.key if parent else ""
                 category_name = category_name or (parent.name if parent else "")
                 sub = subcat.name
             else:
+                cat_db_id = subcat.id
                 category_id = subcat.key
                 category_name = category_name or subcat.name
+    # 后台多语言维护：商品/分类名跟随会话语言，未翻译回退中文
+    title = goods.title
+    if lang and i18n_service.is_valid(lang):
+        title = i18n_service.business(lang, "goods", goods.id, "title", goods.title)
+        if cat_db_id:
+            category_name = i18n_service.business(lang, "goods_category", cat_db_id, "name", category_name)
+        if sub_db_id:
+            sub = i18n_service.business(lang, "goods_category", sub_db_id, "name", sub)
     return {
         "id": goods.coding,
-        "name": goods.title,
+        "name": title,
         "type": params.get("type", "goods"),
         "price": goods_price(goods),
         "originalPrice": goods_original_price(goods),
@@ -347,6 +362,7 @@ def order_dict(order: Order) -> dict:
         "expressName": _order_express_name(order),
         "expressNumber": _order_express_number(order),
         "paymentName": _order_payment_name(order),
+        "aftersale": _order_aftersale_dict(order),
     }
 
 
@@ -372,6 +388,22 @@ def _order_payment_name(order: Order) -> str:
         return ""
     pay = Payment.objects.filter(id=order.payment_id).first()
     return pay.name if pay else ""
+
+
+def _order_aftersale_dict(order: Order):
+    """后台「售后管理」落地：透出最新售后工单的状态/退款方式/拒绝原因，供小程序订单页展示。"""
+    row = OrderAftersale.objects.filter(order_id=order.id).order_by("-id").first()
+    if row is None:
+        return None
+    return {
+        "id": row.id,
+        "statusText": aftersale_service.status_text(row.status),
+        "typeText": aftersale_service.type_text(row.type),
+        "refundmentText": aftersale_service.REFUNDMENT_TEXT.get(row.refundment, ""),
+        "reason": row.reason,
+        "refuseReason": row.refuse_reason,
+        "createdAt": ts_str(row.apply_time),
+    }
 
 
 def cart_summary(user: User) -> dict:
@@ -508,15 +540,18 @@ def auth_logout(request: HttpRequest):
 @api_view
 def catalog_categories(request: HttpRequest):
     # 后台分类管理：停用分类不下发；vice_name / 首页推荐位透出供小程序展示
+    # 后台多语言维护：分类名跟随会话语言，未翻译回退中文
+    lang = i18n_service.current(request)
     tops = GoodsCategory.objects.filter(pid=0, is_enable=1).order_by("sort", "id")
     subs_all = GoodsCategory.objects.filter(pid__gt=0, is_enable=1).order_by("sort", "id")
+    name_map = i18n_service.business_map(lang, "goods_category", [c.id for c in tops] + [s.id for s in subs_all], "name")
     by_cat: dict[int, list[dict]] = {}
     for sub in subs_all:
-        by_cat.setdefault(sub.pid, []).append({"id": sub.key, "name": sub.name, "icon": sub.icon, "viceName": sub.vice_name})
+        by_cat.setdefault(sub.pid, []).append({"id": sub.key, "name": name_map.get(sub.id, sub.name), "icon": sub.icon, "viceName": sub.vice_name})
     cats = [
         {
             "id": c.key,
-            "name": c.name,
+            "name": name_map.get(c.id, c.name),
             "icon": c.icon,
             "desc": c.describe,
             "homeRecommended": c.is_home_recommended,
@@ -551,6 +586,7 @@ def catalog_products(request: HttpRequest):
     sub = request.GET.get("sub")
     keyword = request.GET.get("keyword")
     ids_param = request.GET.get("ids")
+    brand = request.GET.get("brand")
 
     if category:
         cat = category_by_key(category)
@@ -563,6 +599,11 @@ def catalog_products(request: HttpRequest):
         if subcat:
             goods_ids = set(GoodsCategoryJoin.objects.filter(category_id=subcat.id).values_list("goods_id", flat=True))
             qs = qs.filter(id__in=goods_ids)
+    if brand is not None:
+        # 后台品牌管理：按品牌筛选在售商品（品牌专区页消费）
+        if not brand.isdigit():
+            raise ApiError(400, "brand 需为数字品牌 id")
+        qs = qs.filter(brand_id=int(brand))
     if ptype:
         type_ids = set(GoodsParams.objects.filter(name="type", value=ptype).values_list("goods_id", flat=True))
         qs = qs.filter(id__in=type_ids)
@@ -594,9 +635,10 @@ def catalog_products(request: HttpRequest):
     size = min(100, max(1, int(request.GET.get("size", 20))))
     total = len(rows)
     page_rows = rows[(page - 1) * size: (page - 1) * size + size]
+    lang = i18n_service.current(request)
     return JsonResponse({
         "total": total,
-        "list": [product_dict(r) for r in page_rows],
+        "list": [product_dict(r, lang=lang) for r in page_rows],
         "page": page,
         "size": size,
     })
@@ -619,9 +661,10 @@ def catalog_product_detail(request: HttpRequest, product_id: str):
                 related_ids = set(GoodsCategoryJoin.objects.filter(category_id__in=cat_ids).values_list("goods_id", flat=True))
                 related_qs = related_qs.filter(id__in=related_ids)
     related = related_qs.order_by("-sales_count", "id")[:6]
+    lang = i18n_service.current(request)
     return JsonResponse({
-        "product": product_dict(goods),
-        "related": [product_dict(r) for r in related],
+        "product": product_dict(goods, lang=lang),
+        "related": [product_dict(r, lang=lang) for r in related],
     })
 
 
@@ -665,6 +708,7 @@ def catalog_meta(request: HttpRequest):
         "shopNotice": config_service.get("common_shop_notice", ""),
         "shopTel": config_service.get("common_shop_tel", ""),
         "aftersaleDays": config_service.get_int("common_aftersale_time", 0),
+        "lang": i18n_service.current(request),
     })
 
 
@@ -692,6 +736,45 @@ def articles_view(request: HttpRequest, article_id: str = ""):
         return JsonResponse({"article": article_dict(article)})
     rows = qs.order_by("-is_home_recommended", "-add_time", "-id")[:50]
     return JsonResponse({"articles": [article_dict(a) for a in rows]})
+
+
+# ---------------------------------------------------------------- 品牌 / 多语言（后台「品牌管理」「多语言维护」落地）
+@api_view
+def brands_view(request: HttpRequest):
+    """后台「品牌管理」：仅透出启用品牌（按 sort 排序）及各品牌在售商品数。"""
+    result = []
+    for b in Brand.objects.filter(is_enable=1).order_by("sort", "id"):
+        count = Goods.objects.filter(brand_id=b.id, is_delete_time=0, is_shelves=1).count()
+        result.append({
+            "id": b.id,
+            "name": b.name,
+            "logo": b.logo,
+            "describe": b.describe,
+            "websiteUrl": b.website_url,
+            "seoTitle": b.seo_title,
+            "productCount": count,
+        })
+    return JsonResponse({"brands": result})
+
+
+@api_view
+def languages_view(request: HttpRequest):
+    """后台「多语言维护」：可用语言列表 + 当前会话语言。"""
+    return JsonResponse({"languages": i18n_service.languages(), "current": i18n_service.current(request)})
+
+
+@api_view
+def lang_view(request: HttpRequest):
+    """GET 返回当前语言；POST {"lang": ...} 切换会话语言（走现成的 i18n.set_lang）。"""
+    if request.method == "POST":
+        body = body_json(request)
+        lang = str(body.get("lang", "")).strip()
+        if not i18n_service.is_valid(lang):
+            raise ApiError(400, "语言不受支持，可用：" + "、".join(item["code"] for item in i18n_service.languages()))
+        i18n_service.set_lang(request, lang)
+        return JsonResponse({"ok": True, "lang": lang, "langName": i18n_service.lang_name(lang)})
+    current = i18n_service.current(request)
+    return JsonResponse({"lang": current, "langName": i18n_service.lang_name(current)})
 
 
 # ---------------------------------------------------------------- 购物车
@@ -1055,7 +1138,8 @@ def user_favorites(request: HttpRequest):
     rows = GoodsFavor.objects.filter(user_id=user.id).order_by("-id")
     goods_ids = [r.goods_id for r in rows]
     goods_map = {g.id: g for g in Goods.objects.filter(id__in=goods_ids)}
-    return JsonResponse({"products": [product_dict(goods_map[gid]) for gid in goods_ids if gid in goods_map]})
+    lang = i18n_service.current(request)
+    return JsonResponse({"products": [product_dict(goods_map[gid], lang=lang) for gid in goods_ids if gid in goods_map]})
 
 
 @api_view
@@ -1078,7 +1162,8 @@ def user_history(request: HttpRequest):
     rows = GoodsBrowse.objects.filter(user_id=user.id).order_by("-upd_time", "-id")[:HISTORY_LIMIT]
     goods_ids = [r.goods_id for r in rows]
     goods_map = {g.id: g for g in Goods.objects.filter(id__in=goods_ids)}
-    return JsonResponse({"products": [product_dict(goods_map[gid]) for gid in goods_ids if gid in goods_map]})
+    lang = i18n_service.current(request)
+    return JsonResponse({"products": [product_dict(goods_map[gid], lang=lang) for gid in goods_ids if gid in goods_map]})
 
 
 @api_view

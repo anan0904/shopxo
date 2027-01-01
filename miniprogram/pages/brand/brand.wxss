@@ -1,0 +1,83 @@
+.brand-page {
+  min-height: 100vh;
+  background: #F7F4EF;
+}
+
+.brand-header {
+  padding: 30rpx 24rpx 10rpx;
+}
+
+.brand-header-title {
+  display: block;
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #2B2F36;
+}
+
+.brand-header-sub {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #8b909a;
+}
+
+.brand-card {
+  margin: 20rpx 24rpx;
+  display: flex;
+  align-items: center;
+  padding: 24rpx;
+}
+
+.brand-logo {
+  width: 96rpx;
+  height: 96rpx;
+  flex-shrink: 0;
+  margin-right: 20rpx;
+  border-radius: 16rpx;
+  background: #fff;
+}
+
+.brand-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.brand-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #2B2F36;
+}
+
+.brand-desc {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #6A7078;
+}
+
+.brand-count {
+  margin-top: 10rpx;
+  font-size: 21rpx;
+  color: #C2453D;
+}
+
+.brand-arrow {
+  width: 28rpx;
+  height: 28rpx;
+  flex-shrink: 0;
+}
+
+.empty {
+  padding: 80rpx 0;
+  display: flex;
+  justify-content: center;
+}
+
+.empty-text {
+  font-size: 24rpx;
+  color: #8b909a;
+}
+
+.safe-bottom {
+  height: 40rpx;
+}

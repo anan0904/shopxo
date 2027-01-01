@@ -14,6 +14,7 @@ Page({
     keyword: '',
     category: '',
     sub: '',
+    brandId: '',
     mode: '',
     sortKey: 'default',
     sortOptions: [
@@ -29,6 +30,7 @@ Page({
     let mode = '';
     let title = '商品列表';
     let keyword = '';
+    let brandId = '';
     if (options.favorite === '1') {
       mode = 'favorite';
       title = '我的收藏';
@@ -44,10 +46,15 @@ Page({
       mode = 'category';
       keyword = decodeURIComponent(options.sub);
       title = keyword;
+    } else if (options.brand) {
+      // 从品牌专区进入：按品牌筛选在售商品
+      mode = 'brand';
+      brandId = options.brand;
+      title = options.name ? decodeURIComponent(options.name) : '品牌专区';
     }
     const category = options.category ? decodeURIComponent(options.category) : '';
     const sub = options.sub ? decodeURIComponent(options.sub) : '';
-    this.setData({ title: title, mode: mode, keyword: keyword, category: category, sub: sub });
+    this.setData({ title: title, mode: mode, keyword: keyword, category: category, sub: sub, brandId: brandId });
     wx.setNavigationBarTitle({ title: title });
     this.reload();
   },
@@ -78,6 +85,7 @@ Page({
     if (mode === 'keyword') params.keyword = this.data.keyword;
     if (this.data.category) params.category = this.data.category;
     if (this.data.sub) params.sub = this.data.sub;
+    if (mode === 'brand' && this.data.brandId) params.brand = this.data.brandId;
 
     store.products(params).then((res) => {
       this.applyList(res.list || [], false);

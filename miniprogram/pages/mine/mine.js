@@ -19,7 +19,9 @@ const GRIDS = [
   { key: 'setting', label: '系统设置', icon: '/assets/icons/mine-setting.png' },
   { key: 'complain', label: '我的投诉', icon: '/assets/icons/mine-complain.png' },
   { key: 'help', label: '帮助中心', icon: '/assets/icons/mine-help.png' },
-  { key: 'feedback', label: '意见反馈', icon: '/assets/icons/mine-feedback.png' }
+  { key: 'feedback', label: '意见反馈', icon: '/assets/icons/mine-feedback.png' },
+  { key: 'brand', label: '品牌专区', icon: '/assets/icons/mine-help.png' },
+  { key: 'lang', label: '语言', icon: '/assets/icons/mine-setting.png' }
 ];
 
 const FALLBACK_POINT = {
@@ -135,6 +137,31 @@ Page({
         content: '常见问题：\n1. 如何预约上门服务？在首页选择服务分类即可下单。\n2. 如何取消订单？在「我的订单」待付款订单中可直接取消。\n3. 如何切换服务点？点击首页顶部定位即可切换。',
         showCancel: false
       });
+    } else if (key === 'brand') {
+      // 后台品牌管理落地：品牌专区页（仅启用品牌）
+      wx.navigateTo({ url: '/pages/brand/brand' });
+    } else if (key === 'lang') {
+      // 后台多语言维护落地：切换会话语言，分类/商品名随之更新（未翻译回退中文）
+      store.languages().then((res) => {
+        const list = res.languages || [];
+        if (!list.length) {
+          wx.showToast({ title: '暂无可用语言', icon: 'none' });
+          return;
+        }
+        wx.showActionSheet({
+          itemList: list.map(function (l) { return l.name; }),
+          success: function (r) {
+            const target = list[r.tapIndex];
+            if (target.code === res.current) {
+              wx.showToast({ title: '当前已是' + target.name, icon: 'none' });
+              return;
+            }
+            store.setLang(target.code).then(function (out) {
+              wx.showToast({ title: '已切换为' + out.langName, icon: 'success' });
+            }).catch(api.toast);
+          }
+        });
+      }).catch(api.toast);
     }
   }
 });

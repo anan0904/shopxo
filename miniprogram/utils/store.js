@@ -19,7 +19,7 @@ function banners() {
 
 /**
  * 商品/服务列表。params 支持：
- * category, sub, type, keyword, ids（逗号分隔）, sort, page, size
+ * category, sub, type, keyword, brand, ids（逗号分隔）, sort, page, size
  */
 function products(params) {
   const query = [];
@@ -28,6 +28,7 @@ function products(params) {
   if (p.sub) query.push('sub=' + encodeURIComponent(p.sub));
   if (p.type) query.push('type=' + encodeURIComponent(p.type));
   if (p.keyword) query.push('keyword=' + encodeURIComponent(p.keyword));
+  if (p.brand) query.push('brand=' + encodeURIComponent(p.brand));
   if (p.ids && p.ids.length) query.push('ids=' + encodeURIComponent(p.ids.join(',')));
   if (p.sort) query.push('sort=' + encodeURIComponent(p.sort));
   if (p.page) query.push('page=' + p.page);
@@ -50,6 +51,21 @@ function servicePoints(lat, lng) {
 
 function meta() {
   return api.get('/catalog/meta');
+}
+
+/** 后台品牌管理中启用的品牌列表（按 sort 排序，含在售商品数） */
+function brands() {
+  return api.get('/brands');
+}
+
+/** 后台多语言维护：可用语言列表 + 当前会话语言 */
+function languages() {
+  return api.get('/languages');
+}
+
+/** 切换会话语言（后端写入 ShopXO 会话），返回 {lang, langName} */
+function setLang(lang) {
+  return api.post('/lang', { lang: lang });
 }
 
 /* ------------------------- 购物车 ------------------------- */
@@ -230,6 +246,9 @@ module.exports = {
   productDetail: productDetail,
   servicePoints: servicePoints,
   meta: meta,
+  brands: brands,
+  languages: languages,
+  setLang: setLang,
   getCart: getCart,
   addToCart: addToCart,
   updateQty: updateQty,

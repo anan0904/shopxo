@@ -13,7 +13,8 @@
     "pages/list/list",
     "pages/feedback/feedback",
     "pages/article/article",
-    "pages/article/detail/detail"
+    "pages/article/detail/detail",
+    "pages/brand/brand"
   ],
   "window": {
     "backgroundTextStyle": "dark",

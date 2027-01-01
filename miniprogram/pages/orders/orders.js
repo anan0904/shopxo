@@ -72,7 +72,15 @@ Page({
     } else if (o.status === 'cancelled') {
       actions.push({ key: 'again', label: '重新下单', primary: false });
     }
-    return Object.assign({}, o, { statusText: STATUS_LABEL[o.status] || o.status, actions: actions });
+    // 后台售后管理：最新工单状态/退款方式/拒绝原因拼成展示文案
+    let aftersaleText = '';
+    if (o.aftersale) {
+      const a = o.aftersale;
+      aftersaleText = a.statusText
+        + (a.refuseReason ? '（拒绝原因：' + a.refuseReason + '）' : '')
+        + (a.refundmentText ? ' · ' + a.refundmentText : '');
+    }
+    return Object.assign({}, o, { statusText: STATUS_LABEL[o.status] || o.status, aftersaleText: aftersaleText, actions: actions });
   },
 
   switchTab(e) {

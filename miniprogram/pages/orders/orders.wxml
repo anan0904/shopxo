@@ -52,6 +52,13 @@
           </view>
         </view>
 
+        <view class="order-extra" wx:if="{{item.aftersaleText}}">
+          <view class="oe-row">
+            <text class="oe-label">售后：</text>
+            <text>{{item.aftersaleText}}</text>
+          </view>
+        </view>
+
         <view class="order-foot">
           <view class="order-total">
             <text class="ot-num">共 {{item.totalQty}} 件</text>
