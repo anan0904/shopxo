@@ -21,7 +21,8 @@ const GRIDS = [
   { key: 'help', label: '帮助中心', icon: '/assets/icons/mine-help.png' },
   { key: 'feedback', label: '意见反馈', icon: '/assets/icons/mine-feedback.png' },
   { key: 'brand', label: '品牌专区', icon: '/assets/icons/mine-help.png' },
-  { key: 'lang', label: '语言', icon: '/assets/icons/mine-setting.png' }
+  { key: 'lang', label: '语言', icon: '/assets/icons/mine-setting.png' },
+  { key: 'custom', label: '自定义页面', icon: '/assets/common/logo.png' }
 ];
 
 const FALLBACK_POINT = {
@@ -140,6 +141,9 @@ Page({
     } else if (key === 'brand') {
       // 后台品牌管理落地：品牌专区页（仅启用品牌）
       wx.navigateTo({ url: '/pages/brand/brand' });
+    } else if (key === 'custom') {
+      // 后台自定义页面落地：webview 渲染启用页面（需在微信控制台配置业务域名）
+      wx.navigateTo({ url: '/pages/custom/webview' });
     } else if (key === 'lang') {
       // 后台多语言维护落地：切换会话语言，分类/商品名随之更新（未翻译回退中文）
       store.languages().then((res) => {

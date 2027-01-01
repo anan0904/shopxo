@@ -68,6 +68,11 @@ function setLang(lang) {
   return api.post('/lang', { lang: lang });
 }
 
+/** 后台自定义页面中启用的页面列表（webview 中枢页选择用） */
+function customViews() {
+  return api.get('/custom');
+}
+
 /* ------------------------- 购物车 ------------------------- */
 
 function getCart() {
@@ -249,6 +254,7 @@ module.exports = {
   brands: brands,
   languages: languages,
   setLang: setLang,
+  customViews: customViews,
   getCart: getCart,
   addToCart: addToCart,
   updateQty: updateQty,

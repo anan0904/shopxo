@@ -14,7 +14,8 @@
     "pages/feedback/feedback",
     "pages/article/article",
     "pages/article/detail/detail",
-    "pages/brand/brand"
+    "pages/brand/brand",
+    "pages/custom/webview"
   ],
   "window": {
     "backgroundTextStyle": "dark",

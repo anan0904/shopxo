@@ -1,0 +1,49 @@
+.custom-page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #F7F4EF;
+}
+
+.custom-webview {
+  flex: 1;
+}
+
+.custom-list {
+  padding-top: 20rpx;
+}
+
+.custom-item {
+  margin: 0 24rpx 20rpx;
+  display: flex;
+  align-items: center;
+  padding: 24rpx;
+}
+
+.custom-name {
+  flex: 1;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #2B2F36;
+}
+
+.custom-arrow {
+  width: 28rpx;
+  height: 28rpx;
+  flex-shrink: 0;
+}
+
+.empty {
+  padding: 80rpx 0;
+  display: flex;
+  justify-content: center;
+}
+
+.empty-text {
+  font-size: 24rpx;
+  color: #8b909a;
+}
+
+.safe-bottom {
+  height: 40rpx;
+}

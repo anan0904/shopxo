@@ -23,11 +23,13 @@ from datetime import datetime
 
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpRequest, JsonResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.utils.html import escape
 from django.views.decorators.csrf import csrf_exempt
 
 from apps.care.models import Banner, Booking, Feedback, HotKeyword, ServicePoint, Staff, TimeSlot
 from apps.cart.models import Cart
+from apps.design.models import CustomView
 from apps.goods.models import Brand, Goods, GoodsBrowse, GoodsCategory, GoodsCategoryJoin, GoodsComments, GoodsFavor, GoodsParams, GoodsSpecBase
 from apps.core.models import Article, Express
 from apps.order.models import Order, OrderAddress, OrderDetail, OrderExpress, Payment, OrderAftersale
@@ -36,6 +38,7 @@ from services import aftersale as aftersale_service
 from services import config as config_service
 from services import i18n as i18n_service
 from services import order as order_service
+from services import richtext as richtext_service
 from services.common import now_ts
 
 PHONE_RE = re.compile(r"^1\d{10}$")
@@ -775,6 +778,37 @@ def lang_view(request: HttpRequest):
         return JsonResponse({"ok": True, "lang": lang, "langName": i18n_service.lang_name(lang)})
     current = i18n_service.current(request)
     return JsonResponse({"lang": current, "langName": i18n_service.lang_name(current)})
+
+
+# ---------------------------------------------------------------- 自定义页面（后台「自定义页面」落地，小程序 webview 消费）
+@api_view
+def custom_views_list(request: HttpRequest):
+    """后台「自定义页面」：列出启用页面，供小程序自定义页面中枢选择。"""
+    rows = CustomView.objects.filter(is_enable=1).order_by("-id")
+    return JsonResponse({"views": [{"id": v.id, "name": v.name, "seoTitle": v.seo_title} for v in rows]})
+
+
+@api_view
+def custom_view_page(request: HttpRequest, view_id: str):
+    """把自定义页渲染成独立 HTML 文档（text/html）供小程序 webview 加载；停用/不存在 404。
+
+    口径与后台 /page/<id>/ 一致：html 走白名单清洗，css/js 原样嵌入（管理端可信输入），
+    另做 </style>、</script> 转义防块逃逸；每次渲染累加访问次数。
+    """
+    view = CustomView.objects.filter(id=int(view_id) if view_id.isdigit() else 0, is_enable=1).first()
+    if view is None:
+        raise ApiError(404, "页面不存在或已停用")
+    html = richtext_service.clean(view.html_content)
+    css = (view.css_content or "").replace("</style", "<\\/style")
+    js = (view.js_content or "").replace("</script", "<\\/script")
+    CustomView.objects.filter(id=view.id).update(access_count=view.access_count + 1)
+    doc = (
+        '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>{escape(view.seo_title or view.name)}</title>"
+        f"<style>{css}</style></head><body>{html}<script>{js}</script></body></html>"
+    )
+    return HttpResponse(doc, content_type="text/html")
 
 
 # ---------------------------------------------------------------- 购物车
