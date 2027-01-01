@@ -39,3 +39,21 @@
 - 品牌管理：批次1 已落地（`brandName` 详情页标签）；小程序无独立品牌列表面（商品按分类组织），品牌信息经商品详情透出。
 - 支付管理：批次2 已落地（payments 门控+渠道选择+paymentName）；插件市场的支付插件与 `sxo_payment` 联动，落地即同一 payments 列表。
 - 用户管理/售后管理/通知日志/i18n/DIY装修/布局/主题素材/自定义页面：小程序无用户面设置（后台专属域或服务端渲染域），证据：对应模板为服务端渲染后台 UI，care 契约无对应面；小程序登录/售后申请等已尊重相应后台状态（停用用户 401、售后申请走 refund 动作）。
+
+## 批次5/6 增补（2027-01-01，提交 1359793a6 / 09cb211a5）
+
+上方「剩余域审计结论」中的售后管理、i18n、自定义页面三项已由批次5/6 落地，本节取代其结论；品牌管理列表页一并补齐。
+
+- 售后管理：`order_dict` 透出最新 `OrderAftersale` 工单（`aftersale` 字段：statusText/typeText/refundmentText/reason/refuseReason/createdAt，文案复用 `services/aftersale.py` 的 STATUS_TEXT/REFUNDMENT_TEXT）；小程序订单页新增「售后」行（状态+拒绝原因+退款方式）。示例：工单经 `aftersale.apply()` 真实流程创建——订单 7（送餐上门，仅退款/原路退回）申请后由商家拒绝，拒绝原因「经核实配送在承诺时效内完成，不符合退款条件」；订单 8（护理床垫）工单「待确认」。实测 shell `order_dict` 两单均透出。
+- 多语言维护：新增 `/api/care/languages`（可用语言列表+当前会话语言）与 `/api/care/lang`（GET 读当前、POST 切换会话语言，走现成 `i18n.set_lang`；非法语言 400）；`catalog/categories`（business_map 批量）、`catalog/products`、商品详情、收藏/足迹按会话语言透出商品/分类名，未翻译回退中文（business() 缺行即回原文，不露语言键）；`catalog/meta` 透出 `lang`；mine 页新增「语言」入口（ActionSheet 选语言→切换→toast）。示例：en-US 两行（goods_category=1 陪诊陪护→Accompanied Care、goods=6 护理床垫→Nursing Mattress）+ zh-TW 一行（分类名）。实测切 en-US 后首页陪诊陪护分类变英文、其余分类/商品保持中文，p6 标题变 Nursing Mattress、分类仍中文；非法语言 400。lang_pack 界面文案不被原生小程序消费（wxml 文案硬编码），仅业务数据翻译落地。
+- 品牌管理（列表页）：新增 `/api/care/brands`（仅 `is_enable=1`，按 sort 排序，含 logo/describe/websiteUrl/seoTitle/productCount 在售商品数）；`catalog/products` 新增 `brand` 参数（非数字 400）；小程序新增「品牌专区」页（品牌卡片→按品牌筛选的商品列表，复用 list 页 brand 模式）+ mine 入口。示例：p7（折叠助行器）绑定品牌「阳光孝守」（productCount=2），实测 brand=1 筛出 p6+p7。
+- 自定义页面：新增 `/api/care/custom`（启用页列表）与 `/api/care/custom/<id>`（独立 text/html 文档：html 走 `richtext.clean` 白名单清洗，css/js 原样嵌入并转义 `</style>`/`</script>` 防块逃逸，口径与后台 `/page/<id>/` 一致，每次渲染累加 access_count；停用/不存在 404）；小程序新增 webview 中枢页（启用页仅一个直接打开、多个列选择）+ mine 入口。示例：「关于我们」（启用，含 css/js 演示）+「停用页面演示」（停用）。实测：列表仅含启用页、custom/1 200 text/html、custom/2 与 custom/999 404、access_count 0→1。**注意：小程序 webview 需在微信控制台把 ygsx.2miu.org 配置为业务域名**（request 域名已配置，业务域名状态待 owner 核实）；开发者工具勾选「不校验合法域名」可先行验证。
+
+## 批次7 结论：DIY装修/布局/主题素材（2027-01-01）
+
+结论：三域维持「服务端渲染域、小程序无用户面」的文档结论，不做代码落地。证据与理由：
+
+1. `services/design.py` + `templates/admin/diy_*/layout_list/theme_list.html` 把 DIY 组件流（`Diy`/组件增删移序）、布局绑定（`Layout`/`layout_map`/`bind_layout`/`active_diy`）与主题数据（`ThemeData`）在服务端渲染为首页 HTML 块流；后台入口 `/admin/diy/`、`/admin/layout/`、`/admin/theme/`（shopxo/urls.py 确认）。
+2. 小程序为原生固定布局页面，无法 1:1 渲染该 HTML；可原生映射的后台数据块已在前批落地（轮播 `catalog/banners`、公告 `common_shop_notice`、分类推荐 `is_home_recommended`、站点名称、客服电话等）。
+3. 全覆盖需「原生组件白名单收窄」方案（方案A：约定公告/文本/轮播/优惠券组件子集，DIY `is_enable`/`direction`/`index` 决定开关与顺序，主题 data 提供品牌色应用到首页 hero），成本中高且需 owner 定组件白名单；当前 `ThemeData` 表为空、无此需求，故记录方案B结论，owner 要求全覆盖时再上方案A。
+4. 用户管理/通知日志/插件市场维持此前审计结论（无用户面设置；支付插件联动即批次2 payments 门控）。
