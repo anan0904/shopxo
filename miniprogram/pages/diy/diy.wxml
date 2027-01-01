@@ -1,0 +1,19 @@
+<view class="page">
+  <view class="head">
+    <text class="head-title">首页装修效果</text>
+    <text class="head-sub">由后台「DIY 装修」服务端渲染截图 · 配置或数据更新后自动重渲</text>
+  </view>
+
+  <view class="img-wrap">
+    <image
+      wx:if="{{diyUrl && !failed}}"
+      class="diy-img"
+      src="{{diyUrl}}"
+      mode="widthFix"
+      binderror="onImageError"
+    />
+    <view wx:if="{{failed}}" class="empty">
+      <text>暂无生效的装修页面，或图片加载失败。可到后台「DIY 装修」添加组件后再试。</text>
+    </view>
+  </view>
+</view>

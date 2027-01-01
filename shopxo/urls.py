@@ -194,6 +194,7 @@ urlpatterns = [
     path("api/care/lang", care_api.lang_view, name="care_lang"),
     path("api/care/custom", care_api.custom_views_list, name="care_custom_list"),
     path("api/care/custom/<str:view_id>", care_api.custom_view_page, name="care_custom_page"),
+    path("api/care/diy/image", care_api.diy_image, name="care_diy_image"),
     path("api/care/orders", care_api.orders_view, name="care_orders"),
     path("api/care/orders/<str:order_id>", care_api.order_detail, name="care_order_detail"),
     path("api/care/orders/<str:order_id>/<str:action>", care_api.order_action, name="care_order_action"),

@@ -22,7 +22,8 @@ const GRIDS = [
   { key: 'feedback', label: '意见反馈', icon: '/assets/icons/mine-feedback.png' },
   { key: 'brand', label: '品牌专区', icon: '/assets/icons/mine-help.png' },
   { key: 'lang', label: '语言', icon: '/assets/icons/mine-setting.png' },
-  { key: 'custom', label: '自定义页面', icon: '/assets/common/logo.png' }
+  { key: 'custom', label: '自定义页面', icon: '/assets/common/logo.png' },
+  { key: 'diy', label: '装修预览', icon: '/assets/icons/mine-help.png' }
 ];
 
 const FALLBACK_POINT = {
@@ -144,6 +145,9 @@ Page({
     } else if (key === 'custom') {
       // 后台自定义页面落地：webview 渲染启用页面（需在微信控制台配置业务域名）
       wx.navigateTo({ url: '/pages/custom/webview' });
+    } else if (key === 'diy') {
+      // 后台 DIY 装修落地：首页装修渲染为图片展示（原生固定布局无法 1:1 渲染，服务端无头浏览器截图）
+      wx.navigateTo({ url: '/pages/diy/diy' });
     } else if (key === 'lang') {
       // 后台多语言维护落地：切换会话语言，分类/商品名随之更新（未翻译回退中文）
       store.languages().then((res) => {

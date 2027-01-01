@@ -15,7 +15,8 @@
     "pages/article/article",
     "pages/article/detail/detail",
     "pages/brand/brand",
-    "pages/custom/webview"
+    "pages/custom/webview",
+    "pages/diy/diy"
   ],
   "window": {
     "backgroundTextStyle": "dark",

@@ -57,3 +57,13 @@
 2. 小程序为原生固定布局页面，无法 1:1 渲染该 HTML；可原生映射的后台数据块已在前批落地（轮播 `catalog/banners`、公告 `common_shop_notice`、分类推荐 `is_home_recommended`、站点名称、客服电话等）。
 3. 全覆盖需「原生组件白名单收窄」方案（方案A：约定公告/文本/轮播/优惠券组件子集，DIY `is_enable`/`direction`/`index` 决定开关与顺序，主题 data 提供品牌色应用到首页 hero），成本中高且需 owner 定组件白名单；当前 `ThemeData` 表为空、无此需求，故记录方案B结论，owner 要求全覆盖时再上方案A。
 4. 用户管理/通知日志/插件市场维持此前审计结论（无用户面设置；支付插件联动即批次2 payments 门控）。
+
+## 批次7 增补：DIY 装修渲染为图片落地（2027-01-01，owner 决定）
+
+owner 决定不走方案A（原生组件白名单收窄），改为「服务端把首页装修渲染成图片供小程序展示」，已落地：
+
+- 后端 `services/design.py`：新增 `render_home_html()`（当前生效 DIY 装修 → 独立 HTML：内联站点 style.css，`/assets/`、`/static/` 素材地址改写为 file:// 供无头 Chrome 离线加载）与 `render_home_image(width=750, height=4200)`（Chrome 无头 `--screenshot` → PIL 按背景色裁掉底部空白 → 以渲染 HTML 的 md5 缓存于 `.cache/diy/`，配置/数据变化自动重渲）。
+- care 契约：新增 `GET /api/care/diy/image`（image/png；无生效装修页 404「暂无生效的装修页面」）。
+- 示例数据：创建 DIY 装修页「首页装修示例」（绑定 home 布局、is_enable=1），组件：轮播（banner-1/2/3.png 带标题）+公告+分类导航（6 类）+标题栏+热销推荐（6 商品）+商城资讯（3 文章）。实测渲染 750×2111 PNG，公网 `https://ygsx.2miu.org/api/care/diy/image` 200 image/png。
+- 小程序：新增「装修预览」页 `pages/diy/diy`（`<image src=care图片端点 mode="widthFix">` 展示，加载失败兜底文案）+ mine「装修预览」入口；网络图片经 `<image>` 展示不受 request 合法域名白名单限制（开发者工具勾「不校验合法域名」可先行验证）。
+- 布局绑定（Layout）与主题素材（ThemeData）仍为服务端渲染域（ThemeData 表当前为空，无落地需求）。

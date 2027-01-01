@@ -36,6 +36,7 @@ from apps.order.models import Order, OrderAddress, OrderDetail, OrderExpress, Pa
 from apps.user.models import SearchHistory, User, UserAddress
 from services import aftersale as aftersale_service
 from services import config as config_service
+from services import design as design_service
 from services import i18n as i18n_service
 from services import order as order_service
 from services import richtext as richtext_service
@@ -809,6 +810,19 @@ def custom_view_page(request: HttpRequest, view_id: str):
         f"<style>{css}</style></head><body>{html}<script>{js}</script></body></html>"
     )
     return HttpResponse(doc, content_type="text/html")
+
+
+@api_view
+def diy_image(request: HttpRequest):
+    """把首页装修渲染成图片（image/png）：服务端无头浏览器对 DIY 块流截图，带缓存。
+
+    小程序原生固定布局无法 1:1 渲染装修 HTML，故渲染为图片供展示；
+    无生效装修页时 404。
+    """
+    png = design_service.render_home_image()
+    if png is None:
+        raise ApiError(404, "暂无生效的装修页面")
+    return HttpResponse(png.read_bytes(), content_type="image/png")
 
 
 # ---------------------------------------------------------------- 购物车

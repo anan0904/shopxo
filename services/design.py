@@ -457,3 +457,103 @@ def save_custom_view(view_id, name: str, html: str, css: str, js: str, is_enable
         add_time=now, upd_time=now,
     )
     return ok({"id": row.id}, "创建成功")
+
+
+# --------------------------------------------------------------------------
+# 首页装修渲染为图片（供小程序展示 DIY 效果；小程序原生固定布局无法 1:1 渲染装修 HTML）
+# --------------------------------------------------------------------------
+def render_home_html() -> str | None:
+    """把当前生效的首页装修渲染成独立 HTML 文档（供无头浏览器截图成图片）。
+
+    无装修页时返回 None。内联站点 CSS（含 DIY 组件样式），并把图片/静态素材地址
+    改写为 file:// 绝对地址，使无头浏览器离线渲染时能加载素材。
+    """
+    from django.conf import settings
+    from django.template.loader import render_to_string
+    from pathlib import Path
+
+    blocks = home_blocks()
+    if not blocks:
+        return None
+
+    fragments = []
+    for block in blocks:
+        try:
+            fragments.append(render_to_string(block["template"], {"block": block}))
+        except Exception:
+            fragments.append(f'<div class="panel empty">组件渲染失败：{block["type"]}</div>')
+    body = "\n".join(fragments)
+
+    base = Path(settings.BASE_DIR)
+    css_file = base / "static" / "css" / "style.css"
+    css = css_file.read_text(encoding="utf-8") if css_file.exists() else ""
+    assets_uri = (base / "miniprogram" / "assets").as_uri()
+    static_uri = (base / "static").as_uri()
+
+    html = (
+        '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>首页装修预览</title>"
+        f"<style>{css}</style></head><body>"
+        f'<div class="diy-page">{body}</div>'
+        "</body></html>"
+    )
+    # 素材地址转 file://，无头浏览器离线可加载
+    html = html.replace("/assets/", assets_uri + "/")
+    html = html.replace("/static/", static_uri + "/")
+    return html
+
+
+def render_home_image(width: int = 750, height: int = 4200, timeout: int = 40):
+    """把首页装修渲染成 PNG 图片（带缓存，键为渲染 HTML 的 md5）。无装修页返回 None。
+
+    缓存未命中时用无头 Chrome 对独立 HTML 截图，裁掉底部空白（站点背景色 #f5f5f5）
+    后存入项目 .cache/diy 目录；装修配置或数据变化时 md5 变化会自动重渲。
+    """
+    import hashlib
+    import subprocess
+    from pathlib import Path
+
+    from django.conf import settings
+    from PIL import Image, ImageChops
+
+    html = render_home_html()
+    if not html:
+        return None
+
+    digest = hashlib.md5(html.encode("utf-8")).hexdigest()
+    cache = Path(settings.BASE_DIR) / ".cache" / "diy"
+    cache.mkdir(parents=True, exist_ok=True)
+    png_path = cache / f"{digest}.png"
+    if png_path.exists():
+        return png_path
+
+    html_path = cache / f"{digest}.html"
+    html_path.write_text(html, encoding="utf-8")
+    raw_path = cache / f"{digest}-raw.png"
+    cmd = [
+        "google-chrome", "--headless", "--disable-gpu", "--no-sandbox",
+        "--disable-dev-shm-usage", "--hide-scrollbars",
+        f"--window-size={width},{height}", "--virtual-time-budget=8000",
+        f"--screenshot={raw_path}", f"file://{html_path}",
+    ]
+    try:
+        subprocess.run(cmd, capture_output=True, timeout=timeout, check=False)
+    except Exception:
+        return None
+    if not raw_path.exists():
+        return None
+
+    # 裁掉四周空白：背景色取站点 --bg（#f5f5f5），留 12px 边距
+    im = Image.open(raw_path).convert("RGB")
+    bg = Image.new("RGB", im.size, (245, 245, 245))
+    bbox = ImageChops.difference(im, bg).getbbox()
+    if bbox:
+        margin = 12
+        im = im.crop((
+            max(0, bbox[0] - margin), max(0, bbox[1] - margin),
+            min(im.width, bbox[2] + margin), min(im.height, bbox[3] + margin),
+        ))
+    im.save(png_path, "PNG")
+    raw_path.unlink(missing_ok=True)
+    return png_path
