@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 from decimal import Decimal, InvalidOperation
 
 from django.db.models import Count, Sum
@@ -23,8 +24,9 @@ from apps.goods.models import (
     GoodsPhoto,
     GoodsSpecBase,
 )
-from apps.order.models import Order, Payment
+from apps.order.models import Order, OrderAddress, Payment
 from apps.user.models import User
+from services import booking as booking_service
 from services import config as config_service
 from services import goods as goods_service
 from services import order as order_service
@@ -663,14 +665,15 @@ def staff_form(request, staff_id=None):
             return render(request, "admin/staff_form.html", {"staff": staff, "error": "姓名不能为空"})
         payload = {
             "name": name,
+            "phone": (request.POST.get("phone") or "").strip(),
             "description": (request.POST.get("description") or "").strip(),
             "short": (request.POST.get("short") or "").strip() or name[:1],
             "sort": safe_int(request.POST.get("sort")),
             "upd_time": now_ts(),
         }
         if staff is None:
-            key = (request.POST.get("key") or "").strip() or f"st{now_ts()}"
-            Staff.objects.create(key=key, **payload, add_time=now_ts())
+            key = (request.POST.get("key") or "").strip() or f"st{now_ts()}{secrets.token_hex(3)}"
+            Staff.objects.create(key=key, token=secrets.token_urlsafe(24), **payload, add_time=now_ts())
         else:
             for key, value in payload.items():
                 setattr(staff, key, value)
@@ -689,6 +692,68 @@ def staff_delete(request):
         return json_response({"code": -1, "msg": "该人员已被预约单引用，不能删除", "data": None})
     staff.delete()
     return json_response(ok(msg="删除成功"))
+
+
+# --------------------------------------------------------------------------
+# 预约派单（批次9：履约闭环状态机）
+# --------------------------------------------------------------------------
+@admin_login_required
+def booking_list(request):
+    status = request.GET.get("status", "all")
+    queryset = Booking.objects.order_by("-id")
+    if status != "all":
+        queryset = queryset.filter(status=safe_int(status))
+    page_data = paginate(queryset, request.GET.get("page", 1), page_size_default())
+    bookings = page_data["data"]
+    order_ids = [b.order_id for b in bookings]
+    order_nos = {o.id: o.order_no for o in Order.objects.filter(id__in=order_ids)}
+    addresses = {a.order_id: a for a in OrderAddress.objects.filter(order_id__in=order_ids).order_by("id")}
+    staff_names = {s.id: s.name for s in Staff.objects.all()}
+    slot_labels = {t.id: t.label for t in TimeSlot.objects.all()}
+    recommend = {b.id: booking_service.recommend_staff(b.service_date) for b in bookings if b.status == 0}
+    rows = []
+    for b in bookings:
+        addr = addresses.get(b.order_id)
+        rec = recommend.get(b.id)
+        rows.append({
+            "booking": b,
+            "order_no": order_nos.get(b.order_id, ""),
+            "slot_label": slot_labels.get(b.time_slot_id, ""),
+            "staff_name": staff_names.get(b.staff_id, ""),
+            "status_text": booking_service.booking_status_text(b.status),
+            "customer": f"{addr.name} {addr.tel}".strip() if addr else "",
+            "address": addr.address if addr else "",
+            "default_staff_id": rec[0].id if rec else b.staff_id,
+        })
+    return render(request, "admin/booking_list.html", {
+        "page_data": page_data,
+        "bookings": rows,
+        "staffs": Staff.objects.order_by("sort", "id"),
+        "status": status,
+        "status_text_map": booking_service.BOOKING_STATUS_TEXT,
+    })
+
+
+@admin_login_required
+@require_POST
+def booking_assign(request):
+    admin = request.admin
+    creator_name = admin.username if admin else "管理员"
+    return json_response(booking_service.booking_assign(
+        safe_int(request.POST.get("id")), safe_int(request.POST.get("staff_id")), creator_name
+    ))
+
+
+@admin_login_required
+@require_POST
+def staff_token_reset(request):
+    staff = Staff.objects.filter(id=safe_int(request.POST.get("id"))).first()
+    if not staff:
+        return json_response({"code": -1, "msg": "人员不存在", "data": None})
+    staff.token = secrets.token_urlsafe(24)
+    staff.upd_time = now_ts()
+    staff.save(update_fields=["token", "upd_time"])
+    return json_response(ok({"id": staff.id, "token": staff.token}, "令牌已重置，请复制保存"))
 
 
 # --------------------------------------------------------------------------

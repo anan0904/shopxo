@@ -78,3 +78,16 @@ owner 决定不走方案A（原生组件白名单收窄），改为「服务端�
 - 模板 `templates/admin/{servicepoint,timeslot,staff}_{list,form}.html` 沿用品牌管理模式；`base.html` 新增「养老业务」菜单组（服务点管理/预约时段/服务人员）。
 - care 契约与小程序不改：`/api/care/catalog/service-points` 已读 ServicePoint(is_enable=1, sort 序)。
 - 验证：19 项定向脚本全绿（管理员登录/菜单/三列表/增改删启用停用/care 契约联动/删除守卫/非法经纬度拒绝）；smoke_test 不受影响。
+
+## 批次9 增补：care 履约闭环状态机（2027-01-02，owner 拍板 Phase1）
+
+背景：owner 选定后续履约方向 Phase1「care 层履约闭环（Booking 状态机+规则派单+打卡+完成确认结算）」，服务人员端载体选「独立 app」（技术形态待 owner 定，故本批 API 做载体中立）。
+
+落地：
+- 模型/迁移：`Booking` 新增 `status`（0待派单/1已派单/2已打卡/3已完成/4已确认）、`checkin_time/checkin_lat/checkin_lng/checkin_note`、`upd_time`；`Staff` 新增 `phone`（服务人员端登录手机号）、`token`（登录令牌）；迁移 `care/0002_booking_status_staff_token.py`。
+- 状态机 `services/booking.py`：`booking_assign`（后台派单/改派，仅 0/1 可派，写 note=人员名）、`booking_checkin`（仅指派人员、仅状态1可打卡，留痕经纬度/备注/时间）、`booking_complete`（仅指派人员、仅状态2可完成；若订单已 4 则直接落 4 保留打卡留痕）、`booking_confirm_hook`（用户确认收货/完成挂钩：预约单 3→4）、`recommend_staff`（规则派单推荐：同日在途负荷升序，其次 sort/id）、`staff_load`、`booking_status_text`。
+- 服务人员端 HTTP API `apps/care/staff_api.py`（载体中立，独立 app/小程序/H5 均可消费）：请求头 `X-Staff-Phone`+`X-Staff-Token` 匹配 `Staff.phone/token`（无凭证/错凭证 401）；端点 `/api/staff/login`（返回人员信息）、`/api/staff/bookings`（本人预约单+时段+客户联系方式/地址）、`/api/staff/booking/<id>/checkin`（经纬度数值与范围校验 400、非本人/状态不符 409）、`/api/staff/booking/<id>/complete`。
+- care 契约挂钩：`order_dict` 透出 `bookingStatus`/`bookingStatusText`；`order_action` 的 receive/finish 分支保存后调 `booking_confirm_hook`（双向顺序兼容：用户先确认则预约单保持留痕状态、服务人员后完成时直接落 4）；`_create_booking_order` 建预约单即 `status=1`（下单时已选服务人员）。小程序无需改动（确认收货仍走现有 receive/finish）。
+- 后台页面：`/admin/booking/` 派单管理（状态筛选 tab、订单号/时段/客户/地址/履约状态/打卡时间、待派单默认选中推荐人员、派单/改派按钮）；`/admin/booking/assign/` 派单/改派；`/admin/staff/token-reset/` 重置令牌（返回新令牌供复制）；服务人员表单新增「电话」字段，新增人员自动生成 `token`（`secrets.token_urlsafe(24)`），同秒新建 key 加随机后缀防唯一键冲突（原 `st+时间戳` 同秒碰撞）。`base.html` 养老业务菜单组新增「派单管理」。
+
+验证：39 项定向脚本全绿（后台登录/派单页/增员令牌自动生成/重置落库/错凭证401/缺凭证401/规则推荐排序/派单改派/服务人员登录与预约列表含客户联系方式/非本人打卡409/非法经纬度400/打卡留痕/完成/用户finish挂钩3→4/用户先确认不越级+服务人员后完成直落4/订单详情透出履约状态/后台未登录302）；smoke_test 全绿。迁移已在开发库应用。

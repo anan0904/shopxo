@@ -1,0 +1,66 @@
+{% extends "admin/base.html" %}
+{% block title %}派单管理{% endblock %}
+{% block page_title %}预约派单管理{% endblock %}
+{% block m_booking %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title"><h3>预约单列表</h3>
+        <a class="btn btn-sm {% if status == 'all' %}btn-primary{% endif %}" href="/admin/booking/">全部</a>
+        {% for val, text in status_text_map.items %}
+        <a class="btn btn-sm {% if status == val|stringformat:'s' %}btn-primary{% endif %}" href="/admin/booking/?status={{ val }}">{{ text }}</a>
+        {% endfor %}
+    </div>
+    <table class="table">
+        <thead><tr><th style="width:50px">ID</th><th>订单号</th><th>服务日期</th><th>时段</th><th>客户</th><th>地址</th><th>服务人员</th><th>履约状态</th><th>打卡时间</th><th style="width:200px">派单/改派</th></tr></thead>
+        <tbody>
+        {% for row in bookings %}
+            <tr>
+                <td>{{ row.booking.id }}</td>
+                <td class="muted">{{ row.order_no|default:"-" }}</td>
+                <td>{{ row.booking.service_date }}</td>
+                <td class="muted">{{ row.slot_label|default:"-" }}</td>
+                <td>{{ row.customer|default:"-" }}</td>
+                <td class="muted">{{ row.address|default:"-" }}</td>
+                <td>{{ row.staff_name|default:"未派单" }}</td>
+                <td>{{ row.status_text }}</td>
+                <td class="muted">{% if row.booking.checkin_time %}{{ row.booking.checkin_time|date:"Y-m-d H:i" }}{% else %}-{% endif %}</td>
+                <td>
+                    {% if row.booking.status == 0 or row.booking.status == 1 %}
+                    <select class="select-sm" data-staff="{{ row.booking.id }}">
+                        {% for s in staffs %}
+                        <option value="{{ s.id }}" {% if row.default_staff_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <button class="btn btn-sm btn-primary" data-assign="{{ row.booking.id }}">派单</button>
+                    {% else %}
+                    <span class="muted">已{% if row.booking.status == 2 %}打卡{% elif row.booking.status == 3 %}完成{% else %}确认{% endif %}</span>
+                    {% endif %}
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="10" class="muted">暂无预约单</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% include "admin/includes/pagination.html" with page_data=page_data %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+function post(url, data) {
+    const body = new URLSearchParams(data);
+    return fetch(url, {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}', 'X-Requested-With': 'XMLHttpRequest',
+        'Content-Type': 'application/x-www-form-urlencoded'}, body: body.toString()}).then(r => r.json());
+}
+document.querySelectorAll('[data-assign]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const id = btn.dataset.assign;
+        const sel = document.querySelector('select[data-staff="' + id + '"]');
+        if (!sel) return;
+        post('/admin/booking/assign/', {id: id, staff_id: sel.value}).then(r => {
+            if (r.code === 0) { alert(r.msg); location.reload(); } else { alert(r.msg); }
+        });
+    });
+});
+</script>
+{% endblock %}

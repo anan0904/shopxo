@@ -10,6 +10,7 @@ from django.urls import path, re_path
 from apps.adminpanel import views as admin_views
 from apps.api import views as api_views
 from apps.care import api as care_api
+from apps.care import staff_api
 from apps.cart import views as cart_views
 from apps.core import views as core_views
 from apps.design import views as design_views
@@ -154,6 +155,9 @@ urlpatterns = [
     path("admin/staff/form/", admin_views.staff_form, name="admin_staff_add"),
     path("admin/staff/form/<int:staff_id>/", admin_views.staff_form, name="admin_staff_edit"),
     path("admin/staff/delete/", admin_views.staff_delete, name="admin_staff_delete"),
+    path("admin/staff/token-reset/", admin_views.staff_token_reset, name="admin_staff_token_reset"),
+    path("admin/booking/", admin_views.booking_list, name="admin_booking"),
+    path("admin/booking/assign/", admin_views.booking_assign, name="admin_booking_assign"),
     path("admin/notify/", admin_views.notify_logs, name="admin_notify_logs"),
     path("admin/custom/", design_views.custom_list, name="admin_custom"),
     path("admin/custom/delete/", design_views.custom_delete, name="admin_custom_delete"),
@@ -220,6 +224,11 @@ urlpatterns = [
     path("api/care/user/search-history", care_api.user_search_history, name="care_user_search_history"),
     path("api/care/user/address", care_api.user_address, name="care_user_address"),
     path("api/care/feedback", care_api.feedback_view, name="care_feedback"),
+    # 服务人员端履约 API（批次9，载体中立：独立 app/小程序/H5 均可消费）
+    path("api/staff/login", staff_api.staff_login, name="staff_login"),
+    path("api/staff/bookings", staff_api.staff_bookings, name="staff_bookings"),
+    path("api/staff/booking/<int:booking_id>/checkin", staff_api.staff_booking_checkin, name="staff_booking_checkin"),
+    path("api/staff/booking/<int:booking_id>/complete", staff_api.staff_booking_complete, name="staff_booking_complete"),
 ]
 
 handler404 = "apps.core.views.page_not_found"

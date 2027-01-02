@@ -55,6 +55,8 @@ class Staff(models.Model):
     name = models.CharField(max_length=32, default="", verbose_name="姓名")
     description = models.TextField(default="", verbose_name="介绍")
     short = models.CharField(max_length=64, default="", verbose_name="简称（头像字）")
+    phone = models.CharField(max_length=32, default="", verbose_name="联系电话（服务人员端登录用）")
+    token = models.CharField(max_length=64, default="", verbose_name="登录令牌（服务人员端）")
     sort = models.SmallIntegerField(default=0, verbose_name="顺序")
     add_time = models.PositiveIntegerField(default=0, verbose_name="添加时间")
     upd_time = models.PositiveIntegerField(default=0, verbose_name="更新时间")
@@ -68,7 +70,11 @@ class Staff(models.Model):
 
 
 class Booking(models.Model):
-    """预约单：一笔服务订单对应的上门预约信息（挂在 ShopXO 订单上）。"""
+    """预约单：一笔服务订单对应的上门预约信息（挂在 ShopXO 订单上）。
+
+    履约闭环状态机：0 待派单 -> 1 已派单 -> 2 已打卡 -> 3 已完成 -> 4 已确认
+    （后台派单、服务人员端打卡/完成、用户确认收货/完成触发状态推进）。
+    """
 
     id = models.AutoField(primary_key=True, verbose_name="自增id")
     order_id = models.PositiveIntegerField(default=0, db_index=True, verbose_name="订单id")
@@ -77,7 +83,13 @@ class Booking(models.Model):
     time_slot_id = models.PositiveIntegerField(default=0, verbose_name="时段id{time_slot}")
     staff_id = models.PositiveIntegerField(default=0, verbose_name="服务人员id{staff}")
     note = models.CharField(max_length=60, default="", verbose_name="备注（原服务人员文案）")
+    status = models.SmallIntegerField(default=0, verbose_name="履约状态（0待派单1已派单2已打卡3已完成4已确认）")
+    checkin_time = models.PositiveIntegerField(default=0, verbose_name="打卡时间")
+    checkin_lat = models.DecimalField(max_digits=9, decimal_places=6, default=0, verbose_name="打卡纬度")
+    checkin_lng = models.DecimalField(max_digits=9, decimal_places=6, default=0, verbose_name="打卡经度")
+    checkin_note = models.CharField(max_length=120, default="", verbose_name="打卡备注")
     add_time = models.PositiveIntegerField(default=0, verbose_name="添加时间")
+    upd_time = models.PositiveIntegerField(default=0, verbose_name="更新时间")
 
     class Meta:
         db_table = "sxo_booking"

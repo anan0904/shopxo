@@ -35,6 +35,7 @@ from apps.core.models import Article, Express
 from apps.order.models import Order, OrderAddress, OrderDetail, OrderExpress, Payment, OrderAftersale
 from apps.user.models import SearchHistory, User, UserAddress
 from services import aftersale as aftersale_service
+from services import booking as booking_service
 from services import config as config_service
 from services import design as design_service
 from services import i18n as i18n_service
@@ -347,6 +348,8 @@ def order_dict(order: Order) -> dict:
         staff = Staff.objects.filter(id=booking.staff_id).first() if booking.staff_id else None
         staff_name = staff.name if staff else (booking.note or "")
     return {
+        "bookingStatus": booking.status if booking else None,
+        "bookingStatusText": booking_service.booking_status_text(booking.status) if booking else "",
         "id": order.id,
         "kind": order_kind(order),
         "status": shopxo_status_to_contract(order.status, order.pay_status, order),
@@ -981,7 +984,7 @@ def _create_booking_order(request: HttpRequest, user: User, body: dict):
         )
         Booking.objects.create(
             order_id=order.id, user_id=user.id, service_date=service_date,
-            time_slot_id=slot.id, staff_id=staff.id, note=staff.name, add_time=now_ts(),
+            time_slot_id=slot.id, staff_id=staff.id, note=staff.name, status=1, add_time=now_ts(),
         )
     return {"order": order_dict(order)}
 
@@ -1134,11 +1137,13 @@ def order_action(request: HttpRequest, order_id: str, action: str):
             order.status = 4
             order.collect_time = now_ts()
             order.save()
+            booking_service.booking_confirm_hook(order.id)
         elif action == "finish":
             # 服务订单完成：待服务(2) -> 待评价(4)
             order.status = 4
             order.collect_time = now_ts()
             order.save()
+            booking_service.booking_confirm_hook(order.id)
         elif action == "refund":
             _restore_slot(order)
             order.pay_status = 2

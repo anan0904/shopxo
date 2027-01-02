@@ -12,6 +12,10 @@
             <input type="text" name="name" value="{{ staff.name|default:'' }}" required>
         </div>
         <div class="form-row">
+            <label>电话（服务人员端登录用）</label>
+            <input type="text" name="phone" value="{{ staff.phone|default:'' }}" placeholder="留空则无法登录服务人员端">
+        </div>
+        <div class="form-row">
             <label>简称（头像字）</label>
             <input type="text" name="short" value="{{ staff.short|default:'' }}" placeholder="留空则取姓名首字">
         </div>
