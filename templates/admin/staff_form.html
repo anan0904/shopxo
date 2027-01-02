@@ -1,0 +1,30 @@
+{% extends "admin/base.html" %}
+{% block title %}人员编辑{% endblock %}
+{% block page_title %}{% if staff %}编辑服务人员{% else %}新增服务人员{% endif %}{% endblock %}
+{% block m_staff %}active{% endblock %}
+{% block content %}
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+<div class="card" style="max-width:680px">
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-row">
+            <label>姓名 *</label>
+            <input type="text" name="name" value="{{ staff.name|default:'' }}" required>
+        </div>
+        <div class="form-row">
+            <label>简称（头像字）</label>
+            <input type="text" name="short" value="{{ staff.short|default:'' }}" placeholder="留空则取姓名首字">
+        </div>
+        <div class="form-row">
+            <label>介绍</label>
+            <textarea name="description">{{ staff.description|default:'' }}</textarea>
+        </div>
+        <div class="form-row">
+            <label>排序</label>
+            <input type="number" name="sort" value="{{ staff.sort|default:0 }}">
+        </div>
+        <button class="btn btn-primary" type="submit">保存</button>
+        <a class="btn" href="/admin/staff/">取消</a>
+    </form>
+</div>
+{% endblock %}

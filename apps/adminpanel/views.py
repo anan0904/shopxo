@@ -8,11 +8,12 @@ import json
 import re
 from decimal import Decimal, InvalidOperation
 
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.views.decorators.http import require_POST
 
+from apps.care.models import Booking, ServicePoint, Staff, TimeSlot
 from apps.core.models import Article, Express
 from apps.goods.models import (
     Brand,
@@ -503,6 +504,190 @@ def brand_delete(request):
         return json_response({"code": -1, "msg": "品牌不存在", "data": None})
     Goods.objects.filter(brand_id=brand.id).update(brand_id=0)
     brand.delete()
+    return json_response(ok(msg="删除成功"))
+
+
+# --------------------------------------------------------------------------
+# 养老业务域：服务点 / 预约时段 / 服务人员（care 扩展表后台管理页）
+# --------------------------------------------------------------------------
+
+def _booking_counts(field: str) -> dict:
+    counts = {}
+    for row in Booking.objects.values_list(field).annotate(n=Count("id")):
+        counts[row[0]] = row[1]
+    return counts
+
+
+@admin_login_required
+def servicepoint_list(request):
+    page_data = paginate(ServicePoint.objects.order_by("sort", "id"), request.GET.get("page", 1), page_size_default())
+    return render(request, "admin/servicepoint_list.html", {"page_data": page_data, "points": page_data["data"]})
+
+
+@admin_login_required
+def servicepoint_form(request, sp_id=None):
+    sp = ServicePoint.objects.filter(id=int(sp_id)).first() if sp_id else None
+    if request.method == "POST":
+        name = (request.POST.get("name") or "").strip()
+        if not name:
+            return render(request, "admin/servicepoint_form.html", {"sp": sp, "error": "服务点名称不能为空"})
+        lat, lng = _decimal(request.POST.get("latitude")), _decimal(request.POST.get("longitude"))
+        if lat is None or lng is None or not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            return render(request, "admin/servicepoint_form.html", {"sp": sp, "error": "经纬度须为有效数值"})
+        payload = {
+            "name": name,
+            "address": (request.POST.get("address") or "").strip(),
+            "hours": (request.POST.get("hours") or "").strip(),
+            "phone": (request.POST.get("phone") or "").strip(),
+            "latitude": lat,
+            "longitude": lng,
+            "tags": (request.POST.get("tags") or "").strip(),
+            "is_enable": 1 if str(request.POST.get("is_enable", "1")) in ("1", "on") else 0,
+            "sort": safe_int(request.POST.get("sort")),
+            "upd_time": now_ts(),
+        }
+        if sp is None:
+            key = (request.POST.get("key") or "").strip() or f"sp{now_ts()}"
+            ServicePoint.objects.create(key=key, **payload, add_time=now_ts())
+        else:
+            for key, value in payload.items():
+                setattr(sp, key, value)
+            sp.save()
+        return HttpResponseRedirect("/admin/service-point/")
+    return render(request, "admin/servicepoint_form.html", {"sp": sp})
+
+
+@admin_login_required
+@require_POST
+def servicepoint_delete(request):
+    sp = ServicePoint.objects.filter(id=safe_int(request.POST.get("id"))).first()
+    if not sp:
+        return json_response({"code": -1, "msg": "服务点不存在", "data": None})
+    sp.delete()
+    return json_response(ok(msg="删除成功"))
+
+
+@admin_login_required
+@require_POST
+def servicepoint_status(request):
+    sp = ServicePoint.objects.filter(id=safe_int(request.POST.get("id"))).first()
+    if not sp:
+        return json_response({"code": -1, "msg": "服务点不存在", "data": None})
+    sp.is_enable = 1 if sp.is_enable == 0 else 0
+    sp.upd_time = now_ts()
+    sp.save(update_fields=["is_enable", "upd_time"])
+    return json_response(ok({"is_enable": sp.is_enable}, "操作成功"))
+
+
+@admin_login_required
+def timeslot_list(request):
+    page_data = paginate(TimeSlot.objects.order_by("sort", "id"), request.GET.get("page", 1), page_size_default())
+    counts = _booking_counts("time_slot_id")
+    return render(request, "admin/timeslot_list.html", {
+        "page_data": page_data,
+        "slots": [{"slot": s, "booking_count": counts.get(s.id, 0)} for s in page_data["data"]],
+    })
+
+
+@admin_login_required
+def timeslot_form(request, ts_id=None):
+    ts = TimeSlot.objects.filter(id=int(ts_id)).first() if ts_id else None
+    if request.method == "POST":
+        label = (request.POST.get("label") or "").strip()
+        if not label:
+            return render(request, "admin/timeslot_form.html", {"ts": ts, "error": "时段文案不能为空"})
+        capacity = safe_int(request.POST.get("capacity"))
+        remaining = safe_int(request.POST.get("remaining"))
+        if capacity < 0 or remaining < 0:
+            return render(request, "admin/timeslot_form.html", {"ts": ts, "error": "名额不能为负数"})
+        remaining = min(remaining, capacity)
+        payload = {
+            "label": label,
+            "capacity": capacity,
+            "remaining": remaining,
+            "is_enable": 1 if str(request.POST.get("is_enable", "1")) in ("1", "on") else 0,
+            "sort": safe_int(request.POST.get("sort")),
+            "upd_time": now_ts(),
+        }
+        if ts is None:
+            key = (request.POST.get("key") or "").strip() or f"ts{now_ts()}"
+            TimeSlot.objects.create(key=key, **payload, add_time=now_ts())
+        else:
+            for key, value in payload.items():
+                setattr(ts, key, value)
+            ts.save()
+        return HttpResponseRedirect("/admin/time-slot/")
+    return render(request, "admin/timeslot_form.html", {"ts": ts})
+
+
+@admin_login_required
+@require_POST
+def timeslot_delete(request):
+    ts = TimeSlot.objects.filter(id=safe_int(request.POST.get("id"))).first()
+    if not ts:
+        return json_response({"code": -1, "msg": "时段不存在", "data": None})
+    if Booking.objects.filter(time_slot_id=ts.id).exists():
+        return json_response({"code": -1, "msg": "该时段已被预约单引用，不能删除", "data": None})
+    ts.delete()
+    return json_response(ok(msg="删除成功"))
+
+
+@admin_login_required
+@require_POST
+def timeslot_status(request):
+    ts = TimeSlot.objects.filter(id=safe_int(request.POST.get("id"))).first()
+    if not ts:
+        return json_response({"code": -1, "msg": "时段不存在", "data": None})
+    ts.is_enable = 1 if ts.is_enable == 0 else 0
+    ts.upd_time = now_ts()
+    ts.save(update_fields=["is_enable", "upd_time"])
+    return json_response(ok({"is_enable": ts.is_enable}, "操作成功"))
+
+
+@admin_login_required
+def staff_list(request):
+    page_data = paginate(Staff.objects.order_by("sort", "id"), request.GET.get("page", 1), page_size_default())
+    counts = _booking_counts("staff_id")
+    return render(request, "admin/staff_list.html", {
+        "page_data": page_data,
+        "staffs": [{"staff": s, "booking_count": counts.get(s.id, 0)} for s in page_data["data"]],
+    })
+
+
+@admin_login_required
+def staff_form(request, staff_id=None):
+    staff = Staff.objects.filter(id=int(staff_id)).first() if staff_id else None
+    if request.method == "POST":
+        name = (request.POST.get("name") or "").strip()
+        if not name:
+            return render(request, "admin/staff_form.html", {"staff": staff, "error": "姓名不能为空"})
+        payload = {
+            "name": name,
+            "description": (request.POST.get("description") or "").strip(),
+            "short": (request.POST.get("short") or "").strip() or name[:1],
+            "sort": safe_int(request.POST.get("sort")),
+            "upd_time": now_ts(),
+        }
+        if staff is None:
+            key = (request.POST.get("key") or "").strip() or f"st{now_ts()}"
+            Staff.objects.create(key=key, **payload, add_time=now_ts())
+        else:
+            for key, value in payload.items():
+                setattr(staff, key, value)
+            staff.save()
+        return HttpResponseRedirect("/admin/staff/")
+    return render(request, "admin/staff_form.html", {"staff": staff})
+
+
+@admin_login_required
+@require_POST
+def staff_delete(request):
+    staff = Staff.objects.filter(id=safe_int(request.POST.get("id"))).first()
+    if not staff:
+        return json_response({"code": -1, "msg": "人员不存在", "data": None})
+    if Booking.objects.filter(staff_id=staff.id).exists():
+        return json_response({"code": -1, "msg": "该人员已被预约单引用，不能删除", "data": None})
+    staff.delete()
     return json_response(ok(msg="删除成功"))
 
 

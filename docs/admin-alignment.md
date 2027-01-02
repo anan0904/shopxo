@@ -67,3 +67,14 @@ owner 决定不走方案A（原生组件白名单收窄），改为「服务端�
 - 示例数据：创建 DIY 装修页「首页装修示例」（绑定 home 布局、is_enable=1），组件：轮播（banner-1/2/3.png 带标题）+公告+分类导航（6 类）+标题栏+热销推荐（6 商品）+商城资讯（3 文章）。实测渲染 750×2111 PNG，公网 `https://ygsx.2miu.org/api/care/diy/image` 200 image/png。
 - 小程序：新增「装修预览」页 `pages/diy/diy`（`<image src=care图片端点 mode="widthFix">` 展示，加载失败兜底文案）+ mine「装修预览」入口；网络图片经 `<image>` 展示不受 request 合法域名白名单限制（开发者工具勾「不校验合法域名」可先行验证）。
 - 布局绑定（Layout）与主题素材（ThemeData）仍为服务端渲染域（ThemeData 表当前为空，无落地需求）。
+
+## 批次8 增补：养老业务域后台管理页（2027-01-02，owner 拍板）
+
+背景：小程序有服务点/预约时段/服务人员用户面（附近服务点页、首页定位选择器、预约流程），但后台此前无管理面，数据只经 migrate_legacy/seed_demo 写入。owner 决定补齐后台页面。
+
+落地：
+- 后台视图 `apps/adminpanel/views.py` 新增三组路由页：`/admin/service-point/`、`/admin/time-slot/`、`/admin/staff/`（列表 + 表单增改 + 删除 + 启用/停用；Staff 模型无 is_enable 字段，故不提供启用停用）。
+- 列表按 sort/id 排序；TimeSlot/Staff 列表展示预约引用计数（Booking.time_slot_id/staff_id）；被预约引用的 TimeSlot/Staff 不可删除；TimeSlot 表单剩余名额夹到总名额内；ServicePoint 表单校验经纬度数值范围；新增行 key 自动生成（sp/ts/st+时间戳）。
+- 模板 `templates/admin/{servicepoint,timeslot,staff}_{list,form}.html` 沿用品牌管理模式；`base.html` 新增「养老业务」菜单组（服务点管理/预约时段/服务人员）。
+- care 契约与小程序不改：`/api/care/catalog/service-points` 已读 ServicePoint(is_enable=1, sort 序)。
+- 验证：19 项定向脚本全绿（管理员登录/菜单/三列表/增改删启用停用/care 契约联动/删除守卫/非法经纬度拒绝）；smoke_test 不受影响。

@@ -1,0 +1,56 @@
+{% extends "admin/base.html" %}
+{% block title %}服务点管理{% endblock %}
+{% block page_title %}服务点管理{% endblock %}
+{% block m_sp %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title"><h3>服务点列表</h3><a class="btn btn-primary btn-sm" href="/admin/service-point/form/">+ 新增服务点</a></div>
+    <table class="table">
+        <thead><tr><th style="width:60px">ID</th><th>名称</th><th>地址</th><th>营业时间</th><th>电话</th><th>标签</th><th>排序</th><th>状态</th><th style="width:180px">操作</th></tr></thead>
+        <tbody>
+        {% for point in points %}
+            <tr>
+                <td>{{ point.id }}</td>
+                <td>{{ point.name }}</td>
+                <td class="muted">{{ point.address|default:"-" }}</td>
+                <td class="muted">{{ point.hours|default:"-" }}</td>
+                <td class="muted">{{ point.phone|default:"-" }}</td>
+                <td class="muted">{{ point.tags|default:"-" }}</td>
+                <td>{{ point.sort }}</td>
+                <td>{% if point.is_enable == 1 %}<span class="tag tag-green">启用</span>{% else %}<span class="tag">禁用</span>{% endif %}</td>
+                <td>
+                    <a class="btn btn-sm" href="/admin/service-point/form/{{ point.id }}/">编辑</a>
+                    <button class="btn btn-sm" data-status="{{ point.id }}">启用/停用</button>
+                    <button class="btn btn-sm btn-danger" data-delete="{{ point.id }}">删除</button>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="9" class="muted">暂无服务点</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% include "admin/includes/pagination.html" with page_data=page_data %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+function post(url, data) {
+    const body = new URLSearchParams(data);
+    return fetch(url, {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}', 'X-Requested-With': 'XMLHttpRequest',
+        'Content-Type': 'application/x-www-form-urlencoded'}, body: body.toString()}).then(r => r.json());
+}
+document.querySelectorAll('[data-status]').forEach(btn => {
+    btn.addEventListener('click', () => post('/admin/service-point/status/', {id: btn.dataset.status}).then(r => {
+        if (r.code === 0) location.reload(); else alert(r.msg);
+    }));
+});
+document.querySelectorAll('[data-delete]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        if (!confirm('确认删除该服务点？')) return;
+        post('/admin/service-point/delete/', {id: btn.dataset.delete}).then(r => {
+            if (r.code === 0) location.reload(); else alert(r.msg);
+        });
+    });
+});
+</script>
+{% endblock %}

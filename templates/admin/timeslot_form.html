@@ -1,0 +1,39 @@
+{% extends "admin/base.html" %}
+{% block title %}时段编辑{% endblock %}
+{% block page_title %}{% if ts %}编辑时段{% else %}新增时段{% endif %}{% endblock %}
+{% block m_ts %}active{% endblock %}
+{% block content %}
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+<div class="card" style="max-width:680px">
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-row">
+            <label>时段文案 *</label>
+            <input type="text" name="label" value="{{ ts.label|default:'' }}" required placeholder="如 09:00-10:00">
+        </div>
+        <div class="form-grid">
+            <div class="form-row">
+                <label>总名额</label>
+                <input type="number" name="capacity" value="{{ ts.capacity|default:0 }}" min="0">
+            </div>
+            <div class="form-row">
+                <label>剩余名额</label>
+                <input type="number" name="remaining" value="{{ ts.remaining|default:0 }}" min="0">
+            </div>
+            <div class="form-row">
+                <label>排序</label>
+                <input type="number" name="sort" value="{{ ts.sort|default:0 }}">
+            </div>
+            <div class="form-row">
+                <label>状态</label>
+                <select name="is_enable">
+                    <option value="1" {% if not ts or ts.is_enable == 1 %}selected{% endif %}>启用</option>
+                    <option value="0" {% if ts and ts.is_enable == 0 %}selected{% endif %}>禁用</option>
+                </select>
+            </div>
+        </div>
+        <button class="btn btn-primary" type="submit">保存</button>
+        <a class="btn" href="/admin/time-slot/">取消</a>
+    </form>
+</div>
+{% endblock %}

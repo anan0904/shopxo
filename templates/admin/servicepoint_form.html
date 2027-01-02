@@ -1,0 +1,57 @@
+{% extends "admin/base.html" %}
+{% block title %}服务点编辑{% endblock %}
+{% block page_title %}{% if sp %}编辑服务点{% else %}新增服务点{% endif %}{% endblock %}
+{% block m_sp %}active{% endblock %}
+{% block content %}
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+<div class="card" style="max-width:680px">
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-row">
+            <label>名称 *</label>
+            <input type="text" name="name" value="{{ sp.name|default:'' }}" required>
+        </div>
+        <div class="form-row">
+            <label>地址</label>
+            <input type="text" name="address" value="{{ sp.address|default:'' }}">
+        </div>
+        <div class="form-grid">
+            <div class="form-row">
+                <label>营业时间</label>
+                <input type="text" name="hours" value="{{ sp.hours|default:'' }}" placeholder="如 08:00-18:00">
+            </div>
+            <div class="form-row">
+                <label>联系电话</label>
+                <input type="text" name="phone" value="{{ sp.phone|default:'' }}">
+            </div>
+        </div>
+        <div class="form-row">
+            <label>服务标签（、分隔）</label>
+            <input type="text" name="tags" value="{{ sp.tags|default:'' }}" placeholder="如 上门助浴、陪诊陪护">
+        </div>
+        <div class="form-grid">
+            <div class="form-row">
+                <label>纬度</label>
+                <input type="text" name="latitude" value="{{ sp.latitude|default:'' }}" placeholder="如 34.79">
+            </div>
+            <div class="form-row">
+                <label>经度</label>
+                <input type="text" name="longitude" value="{{ sp.longitude|default:'' }}" placeholder="如 118.34">
+            </div>
+            <div class="form-row">
+                <label>排序</label>
+                <input type="number" name="sort" value="{{ sp.sort|default:0 }}">
+            </div>
+            <div class="form-row">
+                <label>状态</label>
+                <select name="is_enable">
+                    <option value="1" {% if not sp or sp.is_enable == 1 %}selected{% endif %}>启用</option>
+                    <option value="0" {% if sp and sp.is_enable == 0 %}selected{% endif %}>禁用</option>
+                </select>
+            </div>
+        </div>
+        <button class="btn btn-primary" type="submit">保存</button>
+        <a class="btn" href="/admin/service-point/">取消</a>
+    </form>
+</div>
+{% endblock %}

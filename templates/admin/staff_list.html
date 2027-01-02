@@ -1,0 +1,48 @@
+{% extends "admin/base.html" %}
+{% block title %}服务人员{% endblock %}
+{% block page_title %}服务人员管理{% endblock %}
+{% block m_staff %}active{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-title"><h3>人员列表</h3><a class="btn btn-primary btn-sm" href="/admin/staff/form/">+ 新增人员</a></div>
+    <table class="table">
+        <thead><tr><th style="width:60px">ID</th><th>姓名</th><th>简称</th><th>介绍</th><th>预约引用</th><th>排序</th><th style="width:120px">操作</th></tr></thead>
+        <tbody>
+        {% for row in staffs %}
+            <tr>
+                <td>{{ row.staff.id }}</td>
+                <td>{{ row.staff.name }}</td>
+                <td class="muted">{{ row.staff.short|default:"-" }}</td>
+                <td class="muted">{{ row.staff.description|default:"-" }}</td>
+                <td class="muted">{{ row.booking_count }}</td>
+                <td>{{ row.staff.sort }}</td>
+                <td>
+                    <a class="btn btn-sm" href="/admin/staff/form/{{ row.staff.id }}/">编辑</a>
+                    <button class="btn btn-sm btn-danger" data-delete="{{ row.staff.id }}">删除</button>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="7" class="muted">暂无人员</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% include "admin/includes/pagination.html" with page_data=page_data %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+function post(url, data) {
+    const body = new URLSearchParams(data);
+    return fetch(url, {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}', 'X-Requested-With': 'XMLHttpRequest',
+        'Content-Type': 'application/x-www-form-urlencoded'}, body: body.toString()}).then(r => r.json());
+}
+document.querySelectorAll('[data-delete]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        if (!confirm('确认删除该人员？')) return;
+        post('/admin/staff/delete/', {id: btn.dataset.delete}).then(r => {
+            if (r.code === 0) location.reload(); else alert(r.msg);
+        });
+    });
+});
+</script>
+{% endblock %}
